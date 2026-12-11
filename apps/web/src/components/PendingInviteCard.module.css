@@ -1,0 +1,33 @@
+.PendingInviteCard {
+  --decorated-container-decoration-url: url("/assets/ships-wheel-160.png");
+  container-type: inline-size;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+
+  & > p {
+    margin: 0;
+  }
+
+  & svg {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.muted {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}

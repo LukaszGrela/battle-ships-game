@@ -11,6 +11,7 @@ import { Ribbon } from "../components/Ribbon/Ribbon";
 import { useMediaQuery } from "../utils/screen/useMediaQuery";
 import { classNames } from "../utils/classNames";
 import { seedRandom } from "@repo/game-logic";
+import { PendingInviteCard } from "../components/PendingInviteCard";
 
 const GREETINGS = [
   "Ahoy,",
@@ -24,7 +25,11 @@ const GREETINGS = [
   "Come one, come all,",
 ];
 
-export const Lobby: FC = () => {
+interface ILobbyProps {
+  onOpenInvite: (token: string) => void;
+}
+
+export const Lobby: FC<ILobbyProps> = ({ onOpenInvite }) => {
   const isMobile = useMediaQuery("(max-width: 500px), (max-height: 500px)");
 
   return (
@@ -32,7 +37,7 @@ export const Lobby: FC = () => {
       header={isMobile ? <MobileHeader /> : <Header />}
       headerClassName={classNames(styles.Lobby_header)}
     >
-      <ConnectedLobby />
+      <ConnectedLobby onOpenInvite={onOpenInvite} />
     </AppLayout>
   );
 };
@@ -123,10 +128,14 @@ const Header = () => {
   );
 };
 
-const ConnectedLobby = () => {
+const ConnectedLobby: FC<ILobbyProps> = ({ onOpenInvite }) => {
   return (
     <section className={styles.Lobby_content}>
       <CreateNewGame className={styles.column1} />
+      <PendingInviteCard
+        className={styles.column1}
+        onOpenInvite={onOpenInvite}
+      />
       <OpenGames className={styles.column2} />
       <StatsContainer className={styles.stats} />
     </section>

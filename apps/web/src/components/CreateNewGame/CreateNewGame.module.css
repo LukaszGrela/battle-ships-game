@@ -20,6 +20,21 @@
   gap: 0.25rem;
   align-items: center;
 }
+.askFriend {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+.askFriendWrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+.inviteError {
+  font-size: 0.75rem;
+  color: var(--pirates-palette-32);
+}
 
 .input_row {
   position: relative;

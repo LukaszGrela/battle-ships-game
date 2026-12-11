@@ -54,6 +54,15 @@
   text-align: center;
 }
 
+.inviteDeclined {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  color: var(--pirates-palette-14);
+  text-align: center;
+  text-wrap: pretty;
+}
+
 .GameWaiting_avatarName {
   width: calc(
     100% -
@@ -117,10 +126,17 @@
     }
   }
 }
-.askBot {
+.actions {
   position: absolute;
   right: 0;
-  @media screen and (max-width: 430px) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.askBot,
+.askFriend {
+  @media screen and (max-width: 500px) {
     &[data-type]:not([data-type="custom"]) {
       span {
         display: none;

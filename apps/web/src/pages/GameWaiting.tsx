@@ -9,7 +9,10 @@ import { LifeBuoy } from "../components/icons/LifeBuoy";
 import { EmitLeaveGameButton } from "../components/EmitLeaveGameButton/EmitLeaveGameButton";
 import { Button } from "../components/Button";
 import { BotIcon } from "../components/icons/BotIcon";
+import { FriendIcon } from "../components/icons";
 import { BotGameDifficultyModal } from "../components/BotGameDifficultyModal/BotGameDifficultyModal";
+import { InviteFriendModal } from "../components/InviteFriendModal/InviteFriendModal";
+import { useInviteShareStore } from "../store/useInviteShareStore";
 import { FC, useCallback, useState } from "react";
 import { socket } from "../socket";
 import { TRoomIdentity } from "@repo/types";
@@ -27,12 +30,16 @@ export const GameWaiting = () => {
               player={gameState.self}
               className={styles.GameWaiting_message}
             />
+            {gameState.inviteDeclinedAt && <InviteDeclinedNotice />}
           </div>
           <EmitLeaveGameButton type="danger" className={styles.abandonGame}>
             <LifeBuoy />
             <span>Abandon game</span>
           </EmitLeaveGameButton>
-          <AskBotGame id={gameState.id} name={gameState.name} />
+          <div className={styles.actions}>
+            {gameState.self.owner && <InviteFriendButton />}
+            <AskBotGame id={gameState.id} name={gameState.name} />
+          </div>
           <GrelaDesign className={styles.footerLogo} />
         </>
       )}
@@ -64,6 +71,32 @@ const GameHeader = () => {
           </span>
         </div>
       )}
+    </>
+  );
+};
+
+const InviteDeclinedNotice = () => (
+  <p className={styles.inviteDeclined} role="status">
+    A player declined your invitation. The link is no longer valid - generate
+    a new one to invite someone else.
+  </p>
+);
+
+const InviteFriendButton = () => {
+  const open = useInviteShareStore((state) => state.shareOpen);
+  const setOpen = useInviteShareStore((state) => state.setShareOpen);
+
+  return (
+    <>
+      <Button
+        onClick={() => setOpen(true)}
+        className={styles.askFriend}
+        type="secondary"
+      >
+        <FriendIcon />
+        <span>Invite friend</span>
+      </Button>
+      <InviteFriendModal open={open} onClose={() => setOpen(false)} />
     </>
   );
 };

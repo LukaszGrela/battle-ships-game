@@ -2,6 +2,7 @@ export * from "./AnchorIcon";
 export * from "./Check";
 export * from "./Close";
 export * from "./Flag";
+export * from "./FriendIcon";
 export * from "./GrelaDesignIcon";
 export * from "./Hourglass";
 export * from "./LifeBuoy";
