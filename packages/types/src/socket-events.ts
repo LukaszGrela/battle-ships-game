@@ -7,6 +7,11 @@ import {
   IPlayer,
   TRematchRequest,
   TBotDifficulty,
+  TInviteActionResult,
+  TInviteDeclineResult,
+  TInviteGameResult,
+  TInviteInfoResult,
+  TInviteJoinResult,
 } from "./game";
 import { TCoordinate, IClientSession } from "./game-logic";
 
@@ -76,6 +81,45 @@ export interface IClientToServerEvents {
       roomId?: string;
       message?: string;
     }) => void,
+  ) => void;
+
+  /**
+   * Creates a private room that is not listed in the lobby. It is reachable
+   * only through a fresh invite token, see `create_invite`.
+   */
+  create_invite_game: (
+    payload: { name: string },
+    callback: (result: TInviteGameResult) => void,
+  ) => void;
+
+  /**
+   * Returns the room's invite link token. Without `rotate` the still-valid
+   * token is reused, otherwise a new one replaces it immediately.
+   */
+  create_invite: (
+    payload: { rotate?: boolean },
+    callback: (result: TInviteActionResult) => void,
+  ) => void;
+
+  /** Side-effect-free validation used by the `/join/<token>` landing page. */
+  resolve_invite: (
+    token: string,
+    callback: (result: TInviteInfoResult) => void,
+  ) => void;
+
+  /** Consumes the invite and seats the caller as the second player. */
+  join_by_invite: (
+    token: string,
+    callback: (result: TInviteJoinResult) => void,
+  ) => void;
+
+  /**
+   * Rejects an invitation for good. The token is revoked immediately and the
+   * host is notified, so the link cannot be used after a decline.
+   */
+  decline_invite: (
+    token: string,
+    callback: (result: TInviteDeclineResult) => void,
   ) => void;
 }
 
@@ -179,4 +223,10 @@ export interface IServerToClientEvents {
    * disconnect.
    */
   server_restarting: (notice: IServerRestartNotice) => void;
+
+  /** Delivery hint for the room host; the same timestamp is in game state. */
+  invite_declined: (payload: {
+    roomId: string;
+    declinedAt: string;
+  }) => void;
 }
