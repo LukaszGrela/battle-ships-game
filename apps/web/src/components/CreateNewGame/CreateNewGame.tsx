@@ -237,7 +237,7 @@ const AskFriendGame: FC<{ gameName?: string; className?: string }> = ({
         className={className}
       >
         <FriendIcon />
-        <span>Ask a friend</span>
+        <span>Call a mate</span>
       </Button>
       {error && <span className={styles.inviteError}>{error}</span>}
     </div>

@@ -74,12 +74,12 @@ export const PendingInviteCard: FC<IPendingInviteCardProps> = ({
   return (
     <DecoratedContainer
       className={classNames(styles.PendingInviteCard, className)}
-      header={<span className="shadow">Pending invitation</span>}
+      header={<span className="shadow">A call to arms</span>}
     >
       <div className={styles.content}>
         <AnchorEmblem className={styles.emblem} />
         <p className={styles.message}>
-          <strong>{info.ownerName}</strong> invited you to a war room.
+          <strong>{info.ownerName}</strong> calls you to a war room.
         </p>
         <div className={styles.room}>
           <span>War room</span>
@@ -88,14 +88,14 @@ export const PendingInviteCard: FC<IPendingInviteCardProps> = ({
         <ValidUntil
           className={styles.muted}
           expires={new Date(info.expiresAt)}
-          label="Link valid until"
+          label="Scroll valid until"
         />
         <div className={styles.actions}>
           <Button type="primary" onClick={() => onOpenInvite(token)}>
-            Open invitation
+            Read the call
           </Button>
           <Button type="danger" disabled={declining} onClick={decline}>
-            {declining ? "Declining..." : "Decline invitation"}
+            {declining ? "Declining..." : "Decline the call"}
           </Button>
         </div>
       </div>

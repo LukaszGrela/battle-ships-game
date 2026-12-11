@@ -29,8 +29,9 @@ export const GameWaiting = () => {
             <WaitingScreen
               player={gameState.self}
               className={styles.GameWaiting_message}
-            />
-            {gameState.inviteDeclinedAt && <InviteDeclinedNotice />}
+            >
+              {gameState.inviteDeclinedAt && <InviteDeclinedNotice />}
+            </WaitingScreen>
           </div>
           <EmitLeaveGameButton type="danger" className={styles.abandonGame}>
             <LifeBuoy />
@@ -77,8 +78,8 @@ const GameHeader = () => {
 
 const InviteDeclinedNotice = () => (
   <p className={styles.inviteDeclined} role="status">
-    A player declined your invitation. The link is no longer valid - generate
-    a new one to invite someone else.
+    A player refused yer call. The scroll is no longer valid—cut a new one to
+    invite another mate.
   </p>
 );
 
@@ -94,7 +95,7 @@ const InviteFriendButton = () => {
         type="secondary"
       >
         <FriendIcon />
-        <span>Invite friend</span>
+        <span>Call a mate</span>
       </Button>
       <InviteFriendModal open={open} onClose={() => setOpen(false)} />
     </>

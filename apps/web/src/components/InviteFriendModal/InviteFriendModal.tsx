@@ -6,6 +6,7 @@ import { buildInviteUrl } from "../../utils/inviteLink";
 import { Button } from "../Button";
 import { Modal } from "../Modal/Modal";
 import { FriendIcon } from "../icons";
+import { ValidUntil } from "../ValidUntil/ValidUntil";
 
 interface IInviteFriendModalProps {
   open: boolean;
@@ -49,7 +50,7 @@ export const InviteFriendModal: FC<IInviteFriendModalProps> = ({
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
     } catch {
-      setError("Could not copy the link. Select it and copy manually.");
+      setError("The scroll would not copy. Select it and copy it by hand.");
     }
   }, [inviteUrl]);
 
@@ -57,16 +58,16 @@ export const InviteFriendModal: FC<IInviteFriendModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
-      title="Invite a friend"
+      title="Call a mate"
       icon={<FriendIcon />}
     >
       <div className={styles.content}>
         <p className={styles.hint}>
-          Send this link to your opponent. The room is hidden from the lobby
-          and only opens through the link.
+          Send this scroll to your opponent. The war room stays hidden from the
+          tavern and may be entered only through this call.
         </p>
 
-        {loading && <p className={styles.muted}>Preparing the invite...</p>}
+        {loading && <p className={styles.muted}>Preparing the call...</p>}
 
         {!loading && invite && (
           <>
@@ -79,17 +80,14 @@ export const InviteFriendModal: FC<IInviteFriendModalProps> = ({
                 onFocus={(event) => event.target.select()}
               />
               <Button type="secondary" onClick={copyLink}>
-                {copied ? "Copied" : "Copy"}
+                {copied ? "Copied!" : "Copy"}
               </Button>
             </div>
-            <p className={styles.muted}>
-              Valid until{" "}
-              {new Date(invite.expiresAt).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-              .
-            </p>
+            <ValidUntil
+              className={styles.muted}
+              expires={new Date(invite.expiresAt)}
+              label="Scroll valid until"
+            />
           </>
         )}
 
@@ -101,7 +99,7 @@ export const InviteFriendModal: FC<IInviteFriendModalProps> = ({
             disabled={loading}
             onClick={() => loadInvite(true)}
           >
-            New link
+            New scroll
           </Button>
           <Button type="secondary" onClick={onClose}>
             Close

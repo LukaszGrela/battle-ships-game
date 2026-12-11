@@ -39,7 +39,7 @@ describe("PendingInviteCard", () => {
   it("renders nothing when there is no pending invite", () => {
     render(<PendingInviteCard onOpenInvite={vi.fn()} />);
 
-    expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
+    expect(screen.queryByText("A call to arms")).not.toBeInTheDocument();
     expect(socketMock.emit).not.toHaveBeenCalled();
   });
 
@@ -52,11 +52,11 @@ describe("PendingInviteCard", () => {
 
     render(<PendingInviteCard onOpenInvite={onOpenInvite} />);
 
-    expect(screen.getByText("Pending invitation")).toBeInTheDocument();
+    expect(screen.getByText("A call to arms")).toBeInTheDocument();
     expect(
       await screen.findByText("Captain Black", { exact: false }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Open invitation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read the call" }));
 
     expect(onOpenInvite).toHaveBeenCalledWith("stored-token");
   });
@@ -73,7 +73,7 @@ describe("PendingInviteCard", () => {
     await waitFor(() => {
       expect(window.sessionStorage.getItem(TOKEN_KEY)).toBeNull();
     });
-    expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
+    expect(screen.queryByText("A call to arms")).not.toBeInTheDocument();
   });
 
   it("declines the invite and clears the stored token", async () => {
@@ -87,7 +87,7 @@ describe("PendingInviteCard", () => {
     render(<PendingInviteCard onOpenInvite={vi.fn()} />);
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Decline invitation" }),
+      await screen.findByRole("button", { name: "Decline the call" }),
     );
 
     expect(socketMock.emit).toHaveBeenCalledWith(
@@ -98,7 +98,7 @@ describe("PendingInviteCard", () => {
     await waitFor(() => {
       expect(window.sessionStorage.getItem(TOKEN_KEY)).toBeNull();
     });
-    expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
+    expect(screen.queryByText("A call to arms")).not.toBeInTheDocument();
   });
 
   it("forgets a token the server no longer accepts", async () => {
@@ -112,7 +112,7 @@ describe("PendingInviteCard", () => {
     render(<PendingInviteCard onOpenInvite={vi.fn()} />);
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Decline invitation" }),
+      await screen.findByRole("button", { name: "Decline the call" }),
     );
 
     await waitFor(() => {

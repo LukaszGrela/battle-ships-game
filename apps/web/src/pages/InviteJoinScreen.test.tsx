@@ -34,6 +34,7 @@ vi.mock("../components/DecoratedContainer", () => ({
 
 vi.mock("../components/icons", () => ({
   FriendIcon: () => <span data-testid="friend-icon" />,
+  Hourglass: () => <span data-testid="hourglass-icon" />,
 }));
 
 import { InviteJoinScreen } from "./InviteJoinScreen";
@@ -81,9 +82,11 @@ describe("InviteJoinScreen", () => {
     expect(
       await screen.findByText("Captain Black", { exact: false }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Hidden Cove", { exact: false })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Decline invitation" }),
+      screen.getByText("Hidden Cove", { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Decline the call" }),
     ).toBeInTheDocument();
   });
 
@@ -95,7 +98,7 @@ describe("InviteJoinScreen", () => {
     const { onBack, onDeclined } = renderScreen();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Back to lobby" }),
+      await screen.findByRole("button", { name: "Back to the tavern" }),
     );
 
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -119,7 +122,7 @@ describe("InviteJoinScreen", () => {
     const { onDeclined } = renderScreen();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Decline invitation" }),
+      await screen.findByRole("button", { name: "Decline the call" }),
     );
 
     expect(socketMock.emit).toHaveBeenCalledWith(
@@ -139,13 +142,17 @@ describe("InviteJoinScreen", () => {
     const { onDeclined } = renderScreen();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Decline invitation" }),
+      await screen.findByRole("button", { name: "Decline the call" }),
     );
 
-    expect(await screen.findByText("Expired")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This call has expired. Ask the captain for a new one.",
+      ),
+    ).toBeInTheDocument();
     expect(onDeclined).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the tavern" }));
 
     expect(onDeclined).toHaveBeenCalledTimes(1);
   });
@@ -153,13 +160,12 @@ describe("InviteJoinScreen", () => {
   it("clears the token through the joined callback after joining", async () => {
     socketMock.emit.mockImplementation((event, _token, callback) => {
       if (event === "resolve_invite") callback({ ok: true, info });
-      if (event === "join_by_invite")
-        callback({ ok: true, roomId: "room" });
+      if (event === "join_by_invite") callback({ ok: true, roomId: "room" });
     });
     const { onJoined } = renderScreen();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Join the battle" }),
+      await screen.findByRole("button", { name: "Take up arms!" }),
     );
 
     expect(onJoined).toHaveBeenCalledTimes(1);
