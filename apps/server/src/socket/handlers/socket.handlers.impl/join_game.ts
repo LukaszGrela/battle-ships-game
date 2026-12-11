@@ -67,6 +67,11 @@ export const factoryJoinGameHandler = (
         );
       }
     } else if (warRoom && warRoom.playersCount < 2) {
+      if (warRoom.isPrivate() && !warRoom.hasPlayer(clientId)) {
+        socket.emit("error", "This room is private. Use the invite link.");
+        return;
+      }
+
       if (!playerHasAnotherActiveGame(clientId)) {
         const opponent = {
           id: clientId,

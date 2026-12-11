@@ -2,6 +2,7 @@ import { AVAILABLE_SHIPS } from "@repo/game-logic";
 import { BattleShips } from "@repo/game-logic/src/game/BattleShips";
 import {
   EGamePhase,
+  IInviteSecret,
   IPlayer,
   ISerializable,
   TCellStatus,
@@ -14,8 +15,10 @@ import {
   TStringifiedEnum,
 } from "@repo/types";
 
+import { INVITE_TTL_MS } from "../config/invite";
 import { REMATCH_REQUEST_TIMEOUT_MS } from "../config/rematch";
 import { createId } from "../utils/createId";
+import { createInviteToken } from "../utils/createInviteToken";
 
 const deserializeToken = Symbol("WarRoom");
 
@@ -41,6 +44,9 @@ export class WarRoom implements ISerializable {
   #rematchRequest?: TRematchRequest;
   #id: string;
   #name: string;
+  #isPrivate = false;
+  #invite?: IInviteSecret;
+  #inviteDeclinedAt?: string;
 
   constructor(id: string, name: string, player: IPlayer);
   /**
@@ -132,6 +138,9 @@ export class WarRoom implements ISerializable {
       if (state.phase === EGamePhase.Finished) {
         state.rematchRequest = this.#rematchRequest;
       }
+      if (state.phase === EGamePhase.Waiting && this.#inviteDeclinedAt) {
+        state.inviteDeclinedAt = this.#inviteDeclinedAt;
+      }
 
       return state;
     }
@@ -149,6 +158,78 @@ export class WarRoom implements ISerializable {
   }
   getOpponent(ofPlayerId: string): IPlayer | undefined {
     return this.currentGame?.getOpponent(ofPlayerId);
+  }
+
+  /** Private rooms never appear in the public lobby; they open by invite. */
+  isPrivate(): boolean {
+    return this.#isPrivate;
+  }
+
+  setPrivate(value: boolean): void {
+    this.#isPrivate = value;
+  }
+
+  getInvite(): IInviteSecret | undefined {
+    return this.#invite ? { ...this.#invite } : undefined;
+  }
+
+  /**
+   * Generates a fresh token (or returns the currently valid one) and keeps it
+   * in the room so it survives a snapshot restore.
+   */
+  createInvite(ttlMs = INVITE_TTL_MS): IInviteSecret {
+    const invite = {
+      token: createInviteToken(),
+      expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+    };
+    this.#invite = invite;
+    this.#inviteDeclinedAt = undefined;
+    return { ...invite };
+  }
+
+  getValidInvite(): IInviteSecret | undefined {
+    if (!this.#invite) return undefined;
+
+    const expiresAt = Date.parse(this.#invite.expiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      return undefined;
+    }
+
+    return { ...this.#invite };
+  }
+
+  matchesInviteToken(token: string): boolean {
+    return this.#invite?.token === token;
+  }
+
+  hasValidInvite(token: string): boolean {
+    return this.getValidInvite()?.token === token;
+  }
+
+  revokeInvite(): void {
+    this.#invite = undefined;
+  }
+
+  /**
+   * Invalidates the valid invite and records the refusal. An expired or
+   * already-replaced token is not a decline and leaves the room untouched.
+   */
+  declineInvite(token: string): string | undefined {
+    if (
+      this.getPhase() !== EGamePhase.Waiting ||
+      this.playersCount >= 2 ||
+      !this.hasValidInvite(token)
+    ) {
+      return undefined;
+    }
+
+    this.revokeInvite();
+    this.#inviteDeclinedAt = new Date().toISOString();
+    return this.#inviteDeclinedAt;
+  }
+
+  getInviteDeclinedAt(): string | undefined {
+    return this.#inviteDeclinedAt;
   }
 
   /**
@@ -415,6 +496,9 @@ export class WarRoom implements ISerializable {
       currentGame?: BattleShips;
       battles: BattleShips[];
       rematchRequest?: TRematchRequest;
+      isPrivate?: boolean;
+      invite?: IInviteSecret;
+      inviteDeclinedAt?: string;
     };
     switch (parsed.version) {
       case 1:
@@ -423,6 +507,9 @@ export class WarRoom implements ISerializable {
         this.currentGame = parsed.currentGame;
         this.battles = parsed.battles;
         this.#rematchRequest = parsed.rematchRequest;
+        this.#isPrivate = parsed.isPrivate ?? false;
+        this.#invite = parsed.invite;
+        this.#inviteDeclinedAt = parsed.inviteDeclinedAt;
         break;
 
       default:
@@ -437,6 +524,9 @@ export class WarRoom implements ISerializable {
       currentGame: this.currentGame?.serialize(),
       battles: this.battles.map((battle) => battle.serialize()),
       rematchRequest: this.#rematchRequest,
+      isPrivate: this.#isPrivate,
+      invite: this.#invite,
+      inviteDeclinedAt: this.#inviteDeclinedAt,
     });
   }
   static deserialize(data: string): WarRoom {
