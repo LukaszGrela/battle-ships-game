@@ -8,8 +8,9 @@ import {
 } from "../utils/inviteLink";
 import { Button } from "./Button";
 import { DecoratedContainer } from "./DecoratedContainer";
-import { FriendIcon } from "./icons";
 import { classNames } from "../utils/classNames";
+import { ValidUntil } from "./ValidUntil/ValidUntil";
+import { AnchorEmblem } from "./AnchorEmblem/AnchorEmblem";
 
 interface IPendingInviteCardProps {
   className?: string;
@@ -76,19 +77,19 @@ export const PendingInviteCard: FC<IPendingInviteCardProps> = ({
       header={<span className="shadow">Pending invitation</span>}
     >
       <div className={styles.content}>
-        <FriendIcon />
-        <p>
-          <strong>{info.ownerName}</strong> invited you to the{" "}
-          <strong>{info.roomName}</strong> war room.
+        <AnchorEmblem className={styles.emblem} />
+        <p className={styles.message}>
+          <strong>{info.ownerName}</strong> invited you to a war room.
         </p>
-        <p className={styles.muted}>
-          Link valid until{" "}
-          {new Date(info.expiresAt).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-          .
-        </p>
+        <div className={styles.room}>
+          <span>War room</span>
+          <strong>{info.roomName}</strong>
+        </div>
+        <ValidUntil
+          className={styles.muted}
+          expires={new Date(info.expiresAt)}
+          label="Link valid until"
+        />
         <div className={styles.actions}>
           <Button type="primary" onClick={() => onOpenInvite(token)}>
             Open invitation

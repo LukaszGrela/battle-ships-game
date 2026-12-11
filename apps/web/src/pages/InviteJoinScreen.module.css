@@ -11,6 +11,15 @@
   );
 }
 
+.emblem {
+  --anchor-emblem-width: 4rem;
+  --anchor-emblem-height: 4rem;
+  --anchor-emblem-img-width: 3rem;
+  --anchor-emblem-img-height: 3rem;
+
+  margin-bottom: 1rem;
+}
+
 .InviteJoin_card {
   --decorated-container-decoration-url: url("/assets/ships-wheel-160.png");
   width: min(100%, 32rem);
@@ -26,11 +35,6 @@
 
   & > p {
     margin: 0;
-  }
-
-  & svg {
-    width: 48px;
-    height: 48px;
   }
 }
 
@@ -48,4 +52,5 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
+  margin-top: 1rem;
 }

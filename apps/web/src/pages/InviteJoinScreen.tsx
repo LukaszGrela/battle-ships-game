@@ -6,6 +6,8 @@ import { Button } from "../components/Button";
 import { DecoratedContainer } from "../components/DecoratedContainer";
 import { FriendIcon } from "../components/icons";
 import { socket } from "../socket";
+import { ValidUntil } from "../components/ValidUntil/ValidUntil";
+import { AnchorEmblem } from "../components/AnchorEmblem/AnchorEmblem";
 
 type TStatus = "resolving" | "ready" | "joining" | "declining" | "error";
 
@@ -80,10 +82,14 @@ export const InviteJoinScreen: FC<IInviteJoinScreenProps> = ({
     <AppLayout className={styles.InviteJoin}>
       <DecoratedContainer
         className={styles.InviteJoin_card}
-        header={<span className="shadow">Invitation</span>}
+        header={
+          <span className="shadow">
+            <FriendIcon /> Invitation <FriendIcon />
+          </span>
+        }
       >
         <div className={styles.InviteJoin_content} aria-live="polite">
-          <FriendIcon />
+          <AnchorEmblem className={styles.emblem} />
 
           {status === "resolving" && (
             <p>Checking whether the invitation is still valid...</p>
@@ -95,14 +101,12 @@ export const InviteJoinScreen: FC<IInviteJoinScreenProps> = ({
                 <strong>{info.ownerName}</strong> invites you to the{" "}
                 <strong>{info.roomName}</strong> war room.
               </p>
-              <p className={styles.muted}>
-                Link valid until{" "}
-                {new Date(info.expiresAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                .
-              </p>
+              <ValidUntil
+                className={styles.muted}
+                expires={new Date(info.expiresAt)}
+                label="Link valid until"
+              />
+
               <div className={styles.actions}>
                 <Button type="primary" onClick={join}>
                   Join the battle

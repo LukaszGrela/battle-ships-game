@@ -93,4 +93,7 @@
 
 .shadow {
   text-shadow: 2px 2px 3px var(--pirates-palette-10);
+  & > svg {
+    filter: var(--svg-filter, drop-shadow(2px 2px 1px rgba(0, 0, 0, 0.5)));
+  }
 }

@@ -132,11 +132,10 @@ const ConnectedLobby: FC<ILobbyProps> = ({ onOpenInvite }) => {
   return (
     <section className={styles.Lobby_content}>
       <CreateNewGame className={styles.column1} />
-      <PendingInviteCard
-        className={styles.column1}
-        onOpenInvite={onOpenInvite}
-      />
-      <OpenGames className={styles.column2} />
+      <div className={styles.column2}>
+        <PendingInviteCard onOpenInvite={onOpenInvite} />
+        <OpenGames className={styles.fullFlex} />
+      </div>
       <StatsContainer className={styles.stats} />
     </section>
   );
