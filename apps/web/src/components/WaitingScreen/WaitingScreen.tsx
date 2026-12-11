@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { ReactNode, useEffect, useMemo, useRef } from "react";
 import styles from "./WaitingScreen.module.css";
 import { IPlayer } from "@repo/types";
 import { seedRandom } from "@repo/game-logic";
@@ -13,6 +13,8 @@ interface WaitingScreenProps {
   onOpponentFound?: (
     player: Pick<IPlayer, "name" | "seed" | "owner" | "ready">,
   ) => void;
+
+  children?: ReactNode;
 }
 
 const getPirateMessages = (name: string): string[] => [
@@ -41,6 +43,7 @@ export function WaitingScreen({
   player,
   onOpponentFound,
   className,
+  children,
 }: WaitingScreenProps) {
   const bellSound = useRef<HTMLAudioElement | null>(null);
 
@@ -82,8 +85,9 @@ export function WaitingScreen({
       <h2 className={styles.title}>Awaiting Challenger</h2>
 
       <p className={styles.message}>{message}</p>
+      {children && <div>{children}</div>}
 
-      <div className={styles.waves} aria-hidden="true" />
+      {/* <div className={styles.waves} aria-hidden="true" /> */}
       <Waves className={styles.wave} direction="right" />
       <DotLoader className={styles.loader} label={loaderMessage} />
     </div>
