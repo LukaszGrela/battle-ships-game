@@ -35,7 +35,10 @@ export const factoryCreateInviteGameHandler =
     const roomName =
       typeof payload?.name === "string" ? payload.name.trim() : "";
     if (roomName.length < 3) {
-      callback({ ok: false, message: "Room name must be at least 3 characters." });
+      callback({
+        ok: false,
+        message: "Room name must be at least 3 characters.",
+      });
       return;
     }
 
@@ -125,21 +128,27 @@ export const factoryCreateInviteHandler =
 
 export const factoryResolveInviteHandler =
   (_io: TGameServer, _socket: TGameSocket) =>
-  (
-    rawToken: string,
-    callback: (result: TInviteInfoResult) => void,
-  ) => {
+  (rawToken: string, callback: (result: TInviteInfoResult) => void) => {
     const token = normalizeToken(rawToken);
     if (!token) {
-      callback({ ok: false, code: "invalid-token", message: "Invalid invite link." });
+      callback({
+        ok: false,
+        code: "invalid-token",
+        message: "Invalid token.",
+      });
       return;
     }
 
-    const room = ActiveGameRegistrySingleton.getInstance().findRoomByInviteToken(token);
+    const room =
+      ActiveGameRegistrySingleton.getInstance().findRoomByInviteToken(token);
     const invite = room?.getInvite();
 
     if (!room || !invite) {
-      callback({ ok: false, code: "invalid-token", message: "Invalid invite link." });
+      callback({
+        ok: false,
+        code: "invalid-token",
+        message: "Invalid invite link.",
+      });
       return;
     }
 
@@ -153,12 +162,20 @@ export const factoryResolveInviteHandler =
     }
 
     if (room.getPhase() !== EGamePhase.Waiting) {
-      callback({ ok: false, code: "room-started", message: "This game has already started." });
+      callback({
+        ok: false,
+        code: "room-started",
+        message: "This game has already started.",
+      });
       return;
     }
 
     if (room.playersCount >= 2) {
-      callback({ ok: false, code: "room-full", message: "This room is already full." });
+      callback({
+        ok: false,
+        code: "room-full",
+        message: "This room is already full.",
+      });
       return;
     }
 
@@ -166,7 +183,7 @@ export const factoryResolveInviteHandler =
       ok: true,
       info: {
         roomName: room.name,
-        ownerName: room.getOwner()?.name ?? "Unknown captain",
+        ownerName: room.getOwner()?.name ?? "Mysterious captain",
         expiresAt: invite.expiresAt,
       },
     });
@@ -174,16 +191,13 @@ export const factoryResolveInviteHandler =
 
 export const factoryDeclineInviteHandler =
   (io: TGameServer, socket: TGameSocket) =>
-  (
-    rawToken: string,
-    callback: (result: TInviteDeclineResult) => void,
-  ) => {
+  (rawToken: string, callback: (result: TInviteDeclineResult) => void) => {
     const token = normalizeToken(rawToken);
     if (!token) {
       callback({
         ok: false,
         code: "invalid-token",
-        message: "Invalid invite link.",
+        message: "Invalid token.",
       });
       return;
     }
@@ -267,18 +281,16 @@ export const factoryDeclineInviteHandler =
 
 export const factoryJoinByInviteHandler =
   (io: TGameServer, socket: TGameSocket) =>
-  (
-    rawToken: string,
-    callback: (result: TInviteJoinResult) => void,
-  ) => {
+  (rawToken: string, callback: (result: TInviteJoinResult) => void) => {
     const token = normalizeToken(rawToken);
     const clientId = getSession(socket).playerId;
     const sessions = ClientSessionServiceSingleton.getInstance();
     let clientSession = sessions.readSession(clientId);
 
     if (!clientSession) {
-      socket.emit("error", "Invalid session");
-      callback({ ok: false, code: "invalid-session", message: "Invalid session." });
+      const message = "Invalid session.";
+      socket.emit("error", message);
+      callback({ ok: false, code: "invalid-session", message });
       return;
     }
 
@@ -287,7 +299,11 @@ export const factoryJoinByInviteHandler =
     const invite = room?.getInvite();
 
     if (!room || !invite || !token) {
-      callback({ ok: false, code: "invalid-token", message: "Invalid invite link." });
+      callback({
+        ok: false,
+        code: "invalid-token",
+        message: "Invalid invite link.",
+      });
       return;
     }
 
@@ -301,17 +317,26 @@ export const factoryJoinByInviteHandler =
     }
 
     if (room.getPhase() !== EGamePhase.Waiting) {
-      callback({ ok: false, code: "room-started", message: "This game has already started." });
+      callback({
+        ok: false,
+        code: "room-started",
+        message: "This game has already started.",
+      });
       return;
     }
 
     if (room.playersCount >= 2 && !room.hasPlayer(clientId)) {
-      callback({ ok: false, code: "room-full", message: "This room is already full." });
+      callback({
+        ok: false,
+        code: "room-full",
+        message: "This room is already full.",
+      });
       return;
-    }
+    } 
 
     if (!room.hasPlayer(clientId) && playerHasAnotherActiveGame(clientId)) {
-      const message = "You already have an active game. Leave it before joining another.";
+      const message =
+        "You already have an active game. Leave it before joining another.";
       socket.emit("error", message);
       callback({ ok: false, code: "another-active-game", message });
       return;
@@ -327,7 +352,11 @@ export const factoryJoinByInviteHandler =
       });
 
       if (!joined) {
-        callback({ ok: false, code: "room-full", message: "This room is already full." });
+        callback({
+          ok: false,
+          code: "room-full",
+          message: "This room is already full.",
+        });
         return;
       }
 
@@ -356,7 +385,11 @@ export const factoryJoinByInviteHandler =
 
     if (!clientSession?.gameId || !room.activatePlayer(clientId)) {
       socket.emit("error", "Failed to join the room.");
-      callback({ ok: false, code: "invalid-session", message: "Failed to join the room." });
+      callback({
+        ok: false,
+        code: "invalid-session",
+        message: "Failed to join the room.",
+      });
       return;
     }
 

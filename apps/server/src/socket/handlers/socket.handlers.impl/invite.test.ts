@@ -68,7 +68,9 @@ describe("invite handlers", () => {
 
     expect(results[0]).toMatchObject({ ok: true });
     const roomId =
-      results[0]?.ok === true ? results[0].roomId : socket.join.mock.calls[0][0];
+      results[0]?.ok === true
+        ? results[0].roomId
+        : socket.join.mock.calls[0][0];
     const room = activeGames.getRoom(roomId);
 
     expect(room?.isPrivate()).toBe(true);
@@ -76,7 +78,10 @@ describe("invite handlers", () => {
     expect(sessions.readSession("owner")?.gameId).toBe(roomId);
     expect(io._toSpy).toHaveBeenCalledWith(
       "game_updated",
-      expect.objectContaining({ id: roomId, self: expect.objectContaining({ id: "owner" }) }),
+      expect.objectContaining({
+        id: roomId,
+        self: expect.objectContaining({ id: "owner" }),
+      }),
     );
     expect(io.emit).toHaveBeenCalledWith(
       "open_games",
@@ -252,9 +257,7 @@ describe("invite handlers", () => {
     sessions.createSession("owner", 1, "owner-socket");
     const room = createPrivateRoom("invite-decline-started");
     const invite = room.createInvite();
-    expect(room.addPlayer(createPlayer("opponent", "Captain Red"))).toBe(
-      true,
-    );
+    expect(room.addPlayer(createPlayer("opponent", "Captain Red"))).toBe(true);
     const io = createIo();
     const socket = createSocket("third", "third-socket");
     const handler = factoryDeclineInviteHandler(io, socket);
