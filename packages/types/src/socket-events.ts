@@ -12,6 +12,7 @@ import {
   TInviteGameResult,
   TInviteInfoResult,
   TInviteJoinResult,
+  TOpenRoomResult,
 } from "./game";
 import { TCoordinate, IClientSession } from "./game-logic";
 
@@ -121,6 +122,9 @@ export interface IClientToServerEvents {
     token: string,
     callback: (result: TInviteDeclineResult) => void,
   ) => void;
+
+  /** Opens the host's private room in the public lobby. */
+  open_room_to_lobby: (callback: (result: TOpenRoomResult) => void) => void;
 }
 
 /**
@@ -225,8 +229,5 @@ export interface IServerToClientEvents {
   server_restarting: (notice: IServerRestartNotice) => void;
 
   /** Delivery hint for the room host; the same timestamp is in game state. */
-  invite_declined: (payload: {
-    roomId: string;
-    declinedAt: string;
-  }) => void;
+  invite_declined: (payload: { roomId: string; declinedAt: string }) => void;
 }

@@ -9,13 +9,14 @@ import { LifeBuoy } from "../components/icons/LifeBuoy";
 import { EmitLeaveGameButton } from "../components/EmitLeaveGameButton/EmitLeaveGameButton";
 import { Button } from "../components/Button";
 import { BotIcon } from "../components/icons/BotIcon";
-import { FriendIcon } from "../components/icons";
+import { FriendIcon, PadlockOpen } from "../components/icons";
 import { BotGameDifficultyModal } from "../components/BotGameDifficultyModal/BotGameDifficultyModal";
 import { InviteFriendModal } from "../components/InviteFriendModal/InviteFriendModal";
 import { useInviteShareStore } from "../store/useInviteShareStore";
 import { FC, useCallback, useState } from "react";
 import { socket } from "../socket";
-import { TRoomIdentity } from "@repo/types";
+import { TRoomIdentity, TInviteErrorCode } from "@repo/types";
+import { translateInviteError } from "../utils/translateInviteError";
 import { GrelaDesign } from "../components/GrelaDesign/GrelaDesign";
 
 export const GameWaiting = () => {
@@ -31,6 +32,9 @@ export const GameWaiting = () => {
               className={styles.GameWaiting_message}
             >
               {gameState.inviteDeclinedAt && <InviteDeclinedNotice />}
+              {gameState.inviteDeclinedAt && gameState.self.owner && (
+                <OpenRoomInLobby />
+              )}
             </WaitingScreen>
           </div>
           <EmitLeaveGameButton type="danger" className={styles.abandonGame}>
@@ -79,9 +83,40 @@ const GameHeader = () => {
 const InviteDeclinedNotice = () => (
   <p className={styles.inviteDeclined} role="status">
     A player refused yer call. The scroll is no longer valid—cut a new one to
-    invite another mate.
+    invite another mate or make the game open.
   </p>
 );
+
+const OpenRoomInLobby = () => {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<TInviteErrorCode | null>(null);
+
+  const openInLobby = useCallback(() => {
+    setOpening(true);
+    setError(null);
+
+    socket.emit("open_room_to_lobby", (result) => {
+      setOpening(false);
+      if (!result.ok) {
+        setError(result.code);
+      }
+    });
+  }, []);
+
+  return (
+    <div className={styles.openInLobby}>
+      <Button type="secondary" disabled={opening} onClick={openInLobby}>
+        <PadlockOpen />
+        <span>{opening ? "Opening..." : "Open game"}</span>
+      </Button>
+      {error && (
+        <p className={styles.openInLobbyError} role="alert">
+          {translateInviteError(error)}
+        </p>
+      )}
+    </div>
+  );
+};
 
 const InviteFriendButton = () => {
   const open = useInviteShareStore((state) => state.shareOpen);

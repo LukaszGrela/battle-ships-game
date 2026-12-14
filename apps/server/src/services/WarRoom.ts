@@ -169,6 +169,13 @@ export class WarRoom implements ISerializable {
     this.#isPrivate = value;
   }
 
+  /** Opens a private room in the lobby and clears its declined-invite state. */
+  openToLobby(): void {
+    this.#isPrivate = false;
+    this.#inviteDeclinedAt = undefined;
+    this.revokeInvite();
+  }
+
   getInvite(): IInviteSecret | undefined {
     return this.#invite ? { ...this.#invite } : undefined;
   }

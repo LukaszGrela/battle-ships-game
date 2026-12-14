@@ -7,6 +7,7 @@ import {
   TInviteGameResult,
   TInviteInfoResult,
   TInviteJoinResult,
+  TOpenRoomResult,
 } from "@repo/types";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
@@ -16,6 +17,7 @@ import {
   factoryCreateInviteHandler,
   factoryDeclineInviteHandler,
   factoryJoinByInviteHandler,
+  factoryOpenRoomToLobbyHandler,
   factoryResolveInviteHandler,
 } from "./invite";
 import { createIo, createSocket } from "./__tests/utils";
@@ -347,5 +349,55 @@ describe("invite handlers", () => {
       code: "invalid-token",
     });
     expect(room.playersCount).toBe(1);
+  });
+
+  it("opens a private room in the lobby after the invite was declined", () => {
+    sessions.createSession("owner", 1, "owner-socket");
+    sessions.createSession("opponent", 2, "opponent-socket");
+    const room = createPrivateRoom("invite-declined-open-lobby");
+    giveSessionTheRoom("owner", room.id);
+    const invite = room.createInvite();
+    const io = createIo();
+
+    const declineHandler = factoryDeclineInviteHandler(
+      io,
+      createSocket("opponent", "opponent-socket"),
+    );
+    const declineResults: TInviteDeclineResult[] = [];
+    declineHandler(invite.token, (result) => declineResults.push(result));
+    expect(declineResults[0]).toMatchObject({ ok: true });
+    expect(room.getInviteDeclinedAt()).toBeDefined();
+
+    const openHandler = factoryOpenRoomToLobbyHandler(
+      io,
+      createSocket("owner", "owner-socket"),
+    );
+    const openResults: TOpenRoomResult[] = [];
+    openHandler((result) => openResults.push(result));
+
+    expect(openResults[0]).toMatchObject({ ok: true, roomId: room.id });
+    expect(room.isPrivate()).toBe(false);
+    expect(room.getInviteDeclinedAt()).toBeUndefined();
+    expect(io.emit).toHaveBeenCalledWith(
+      "open_games",
+      expect.arrayContaining([expect.objectContaining({ id: room.id })]),
+    );
+  });
+
+  it("does not let a non-owner open the room in the lobby", () => {
+    sessions.createSession("opponent", 2, "opponent-socket");
+    const room = createPrivateRoom("invite-open-lobby-non-owner");
+    giveSessionTheRoom("opponent", room.id);
+    const io = createIo();
+    const openHandler = factoryOpenRoomToLobbyHandler(
+      io,
+      createSocket("opponent", "opponent-socket"),
+    );
+    const openResults: TOpenRoomResult[] = [];
+
+    openHandler((result) => openResults.push(result));
+
+    expect(openResults[0]).toMatchObject({ ok: false, code: "not-owner" });
+    expect(room.isPrivate()).toBe(true);
   });
 });

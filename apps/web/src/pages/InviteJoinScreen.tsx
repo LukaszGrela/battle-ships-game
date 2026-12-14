@@ -9,6 +9,7 @@ import { socket } from "../socket";
 import { ValidUntil } from "../components/ValidUntil/ValidUntil";
 import { AnchorEmblem } from "../components/AnchorEmblem/AnchorEmblem";
 import { BackToLobby } from "../components/buttons/BackToLobby/BackToLobby";
+import { translateInviteError } from "../utils/translateInviteError";
 
 type TStatus = "resolving" | "ready" | "joining" | "declining" | "error";
 
@@ -125,7 +126,7 @@ export const InviteJoinScreen: FC<IInviteJoinScreenProps> = ({
 
           {status === "error" && (
             <>
-              <p className={styles.error}>{translateError(error)}</p>
+              <p className={styles.error}>{translateInviteError(error)}</p>
               <div className={styles.actions}>
                 <BackToLobby onClick={onDeclined} />
               </div>
@@ -135,26 +136,4 @@ export const InviteJoinScreen: FC<IInviteJoinScreenProps> = ({
       </DecoratedContainer>
     </AppLayout>
   );
-};
-
-const translateError = (errorCode?: TInviteErrorCode | null): string => {
-  switch (errorCode) {
-    case "invalid-session":
-      return "This call bears no valid seal.";
-    case "another-active-game":
-      return "Ye already sail in another battle. Leave it before boarding another.";
-    case "invalid-token":
-      return "This call be no longer valid.";
-    case "invite-expired":
-      return "This call has expired. Ask the captain for a new one.";
-    case "not-owner":
-      return errorCode;
-      case "room-full":
-        return "This war room be already full!";
-        case "room-not-found":
-      return errorCode;
-    case "room-started":
-      return "This battle has already begun!";
-  }
-  return "This call bears no valid seal.";
 };

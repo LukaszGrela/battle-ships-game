@@ -237,8 +237,7 @@ export interface IInviteInfo {
 }
 
 export type TInviteActionResult =
-  | { ok: true; invite: IInviteSecret }
-  | { ok: false; message: string };
+  { ok: true; invite: IInviteSecret } | { ok: false; message: string };
 
 export type TInviteInfoResult =
   | { ok: true; info: IInviteInfo }
@@ -253,5 +252,8 @@ export type TInviteDeclineResult =
   | { ok: false; code: TInviteErrorCode; message: string };
 
 export type TInviteGameResult =
+  { ok: true; roomId: string } | { ok: false; message: string };
+
+export type TOpenRoomResult =
   | { ok: true; roomId: string }
-  | { ok: false; message: string };
+  | { ok: false; code: TInviteErrorCode; message: string };

@@ -7,6 +7,7 @@ import {
   TInviteGameResult,
   TInviteInfoResult,
   TInviteJoinResult,
+  TOpenRoomResult,
 } from "@repo/types";
 import { nanoid } from "nanoid";
 import { Server, Socket } from "socket.io";
@@ -332,7 +333,7 @@ export const factoryJoinByInviteHandler =
         message: "This room is already full.",
       });
       return;
-    } 
+    }
 
     if (!room.hasPlayer(clientId) && playerHasAnotherActiveGame(clientId)) {
       const message =
@@ -395,6 +396,69 @@ export const factoryJoinByInviteHandler =
 
     socket.join(room.id);
     socket.emit("welcome", clientId);
+    emitRoomStateToPlayers(io, clientId, room.id);
+    io.emit("open_games", registry.getOpenGames());
+    emitStats(io);
+
+    callback({ ok: true, roomId: room.id });
+  };
+
+export const factoryOpenRoomToLobbyHandler =
+  (io: TGameServer, socket: TGameSocket) =>
+  (callback: (result: TOpenRoomResult) => void) => {
+    const clientId = getSession(socket).playerId;
+    const session =
+      ClientSessionServiceSingleton.getInstance().readSession(clientId);
+
+    if (!session?.gameId) {
+      callback({
+        ok: false,
+        code: "room-not-found",
+        message: "Room not found.",
+      });
+      return;
+    }
+
+    const registry = ActiveGameRegistrySingleton.getInstance();
+    const room = registry.getRoom(session.gameId);
+
+    if (!room) {
+      callback({
+        ok: false,
+        code: "room-not-found",
+        message: "Room not found.",
+      });
+      return;
+    }
+
+    if (room.getOwner()?.id !== clientId) {
+      callback({
+        ok: false,
+        code: "not-owner",
+        message: "Only the room owner can open it in the lobby.",
+      });
+      return;
+    }
+
+    if (room.getPhase() !== EGamePhase.Waiting) {
+      callback({
+        ok: false,
+        code: "room-started",
+        message: "This game has already started.",
+      });
+      return;
+    }
+
+    if (room.playersCount >= 2) {
+      callback({
+        ok: false,
+        code: "room-full",
+        message: "This room is already full.",
+      });
+      return;
+    }
+
+    room.openToLobby();
     emitRoomStateToPlayers(io, clientId, room.id);
     io.emit("open_games", registry.getOpenGames());
     emitStats(io);

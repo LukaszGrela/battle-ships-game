@@ -6,6 +6,7 @@ export * from "./FriendIcon";
 export * from "./GrelaDesignIcon";
 export * from "./Hourglass";
 export * from "./LifeBuoy";
+export * from "./PadlockOpen";
 export * from "./Power";
 export * from "./PowerOff";
 export * from "./RandomizeIcon";
