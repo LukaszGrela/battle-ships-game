@@ -35,7 +35,11 @@ const clearTokenFromLocation = (): void => {
  */
 export const captureInviteToken = (): string | null => {
   const token = readTokenFromLocation();
-  if (!token) return null;
+  if (!token) {
+    // The address bar is already clean after the first capture, so a reload
+    // has to fall back to the stored token to reopen the invite screen.
+    return readPendingInviteToken();
+  }
 
   window.sessionStorage.setItem(PENDING_INVITE_KEY, token);
   clearTokenFromLocation();

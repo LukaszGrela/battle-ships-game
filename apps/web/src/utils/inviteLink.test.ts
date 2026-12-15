@@ -47,6 +47,24 @@ describe("inviteLink", () => {
     expect(readPendingInviteToken()).toBeNull();
   });
 
+  it("restores the pending token from storage on a reload", () => {
+    window.history.replaceState(null, "", "/join/token-abc");
+    expect(captureInviteToken()).toBe("token-abc");
+
+    // A reload restores a clean address bar, but the invite must still open.
+    expect(window.location.pathname).toBe("/");
+    expect(captureInviteToken()).toBe("token-abc");
+    expect(readPendingInviteToken()).toBe("token-abc");
+  });
+
+  it("does not restore a pending token after it was cleared", () => {
+    window.history.replaceState(null, "", "/join/token-abc");
+    captureInviteToken();
+    clearPendingInviteToken();
+
+    expect(captureInviteToken()).toBeNull();
+  });
+
   it("builds a join URL on the current origin", () => {
     expect(buildInviteUrl("a/b")).toBe(
       `${window.location.origin}/join/a%2Fb`,
