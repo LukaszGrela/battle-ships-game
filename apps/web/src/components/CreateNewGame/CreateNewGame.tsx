@@ -13,7 +13,8 @@ import {
 import { socket } from "../../socket";
 import { RoomNameInput } from "../RoomNameInput/RoomNameInput";
 import { Button } from "../Button/Button";
-import { AnchorIcon, RandomizeIcon } from "../icons";
+import { AnchorIcon, FriendIcon, RandomizeIcon } from "../icons";
+import { useInviteShareStore } from "../../store/useInviteShareStore";
 import { classNames } from "../../utils/classNames";
 import { DecoratedContainer } from "../DecoratedContainer";
 import { BotIcon } from "../icons/BotIcon";
@@ -149,6 +150,7 @@ export const CreateNewGame: FC<{ className?: string }> = ({ className }) => {
             <span>Create Game</span>
             <AnchorIcon />
           </Button>
+          <AskFriendGame gameName={inputValue} className={styles.askFriend} />
           <CreateBotGame gameName={inputValue} className={styles.botGame} />
         </div>
       </div>
@@ -201,6 +203,46 @@ async function requestRoomName(
     return null;
   }
 }
+
+const AskFriendGame: FC<{ gameName?: string; className?: string }> = ({
+  gameName,
+  className,
+}) => {
+  const setShareOpen = useInviteShareStore((state) => state.setShareOpen);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const createInviteGame = useCallback(() => {
+    if (!gameName) return;
+
+    setPending(true);
+    setError(null);
+
+    socket.emit("create_invite_game", { name: gameName }, (result) => {
+      setPending(false);
+      if (result.ok) {
+        setShareOpen(true);
+      } else {
+        setError(result.message);
+      }
+    });
+  }, [gameName, setShareOpen]);
+
+  return (
+    <div className={styles.askFriendWrapper}>
+      <Button
+        onClick={createInviteGame}
+        disabled={!gameName || pending}
+        type="secondary"
+        className={className}
+      >
+        <FriendIcon />
+        <span>Call a mate</span>
+      </Button>
+      {error && <span className={styles.inviteError}>{error}</span>}
+    </div>
+  );
+};
 
 const CreateBotGame: FC<{ gameName?: string; className?: string }> = ({
   gameName,

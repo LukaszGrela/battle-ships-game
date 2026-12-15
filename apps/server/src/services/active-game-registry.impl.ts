@@ -1,6 +1,14 @@
 import { EGamePhase, IPlayer, TRoomIdentity } from "@repo/types";
 import { WarRoom } from "./WarRoom";
 
+const toRoomIdentity = (room: WarRoom): TRoomIdentity => ({
+  id: room.id,
+  name: room.name,
+  owner: room.getOwner() as Pick<IPlayer, "id" | "name">,
+  phase: room.getPhase() ?? EGamePhase.Waiting,
+  ...room.getTimeStamps(),
+});
+
 export interface IActiveGameRegistry {
   /**
    * Add or update `WarRoom instance
@@ -18,6 +26,11 @@ export interface IActiveGameRegistry {
    * @param id room identifier
    */
   getRoom(id: string): WarRoom | undefined;
+  /**
+   * Returns the room that currently accepts the given invite token.
+   * @param token invite token, never a room identifier
+   */
+  findRoomByInviteToken(token: string): WarRoom | undefined;
   /**
    * Removes `WarRoom` instance from registry and returns it or `undefined` if war room does not exists.
    * @param id room identifier
@@ -52,6 +65,11 @@ export class ActiveGameRegistry implements IActiveGameRegistry {
   getRoom(id: string): WarRoom | undefined {
     return this.warRooms.get(id);
   }
+  findRoomByInviteToken(token: string): WarRoom | undefined {
+    return Array.from(this.warRooms.values()).find((room) =>
+      room.matchesInviteToken(token),
+    );
+  }
   deleteRoom(id: string): WarRoom | undefined {
     if (this.hasRoom(id)) {
       const room = this.getRoom(id);
@@ -83,19 +101,18 @@ export class ActiveGameRegistry implements IActiveGameRegistry {
   }
 
   getOpenGames(): TRoomIdentity[] {
-    return this.listRooms().filter(
-      (room) => room.phase === EGamePhase.Waiting && room.game_created !== null,
-    );
+    return Array.from(this.warRooms.values())
+      .filter(
+        (room) =>
+          !room.isPrivate() &&
+          room.getPhase() === EGamePhase.Waiting &&
+          room.getTimeStamps().game_created !== null,
+      )
+      .map(toRoomIdentity);
   }
 
   listRooms(): TRoomIdentity[] {
-    return Array.from(this.warRooms.values()).map((room): TRoomIdentity => ({
-      id: room.id,
-      name: room.name,
-      owner: room.getOwner() as Pick<IPlayer, "id" | "name">,
-      phase: room.getPhase() ?? EGamePhase.Waiting,
-      ...room.getTimeStamps(),
-    }));
+    return Array.from(this.warRooms.values()).map(toRoomIdentity);
   }
 
   findFinishedRoomForPlayer(playerId: string): TRoomIdentity | undefined {

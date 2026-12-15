@@ -336,6 +336,69 @@ describe("WarRoom", () => {
     });
   });
 
+  describe("invite decline", () => {
+    it("revokes the link and records the decline in the room state", () => {
+      const room = new WarRoom(
+        "room-decline",
+        "Declined Room",
+        createPlayer("owner", true),
+      );
+      const invite = room.createInvite();
+
+      const declinedAt = room.declineInvite(invite.token);
+
+      expect(declinedAt).toEqual(expect.any(String));
+      expect(room.hasValidInvite(invite.token)).toBe(false);
+      expect(room.getInvite()).toBeUndefined();
+      expect(room.getInviteDeclinedAt()).toBe(declinedAt);
+      expect(room.getGameState("owner")?.inviteDeclinedAt).toBe(declinedAt);
+    });
+
+    it("does not treat an expired token as a decline", () => {
+      const room = new WarRoom(
+        "room-expired-decline",
+        "Expired Room",
+        createPlayer("owner", true),
+      );
+      const invite = room.createInvite(-1_000);
+
+      expect(room.declineInvite(invite.token)).toBeUndefined();
+      expect(room.getInvite()).toEqual(invite);
+      expect(room.getInviteDeclinedAt()).toBeUndefined();
+    });
+
+    it("refuses to decline once the room is no longer waiting", () => {
+      const room = new WarRoom(
+        "room-started-decline",
+        "Started Room",
+        createPlayer("owner", true),
+      );
+      const invite = room.createInvite();
+      expect(room.addPlayer(createPlayer("opponent"))).toBe(true);
+
+      expect(room.declineInvite(invite.token)).toBeUndefined();
+      expect(room.getInviteDeclinedAt()).toBeUndefined();
+      expect(room.getPhase()).toBe(EGamePhase.Placement);
+    });
+
+    it("clears the decline notice when the host generates a new link", () => {
+      const room = new WarRoom(
+        "room-new-link",
+        "New Link Room",
+        createPlayer("owner", true),
+      );
+      const first = room.createInvite();
+      expect(room.declineInvite(first.token)).toEqual(expect.any(String));
+
+      const second = room.createInvite();
+
+      expect(room.getInviteDeclinedAt()).toBeUndefined();
+      expect(room.hasValidInvite(first.token)).toBe(false);
+      expect(room.hasValidInvite(second.token)).toBe(true);
+      expect(room.getGameState("owner")?.inviteDeclinedAt).toBeUndefined();
+    });
+  });
+
   describe("serialization", () => {
     it("preserves a pending rematch request when the room is serialized and restored", () => {
       const room = createFinishedWarRoom();
@@ -355,6 +418,75 @@ describe("WarRoom", () => {
         expiresAt: expect.any(String),
       });
       expect(restored.requestRematch("owner")).toBe(-3);
+    });
+
+    it("preserves the private flag and invite token across a snapshot", () => {
+      const room = new WarRoom(
+        "room-private",
+        "Private Room",
+        createPlayer("owner", true),
+      );
+      room.setPrivate(true);
+      const invite = room.createInvite();
+
+      const restored = WarRoom.deserialize(room.serialize());
+
+      expect(restored.isPrivate()).toBe(true);
+      expect(restored.getInvite()).toEqual(invite);
+      expect(restored.hasValidInvite(invite.token)).toBe(true);
+    });
+
+    it("rejects an invite restored with an unusable expiry", () => {
+      const room = new WarRoom(
+        "room-broken-invite",
+        "Broken Invite",
+        createPlayer("owner", true),
+      );
+      const invite = room.createInvite();
+      const serialized = JSON.parse(room.serialize()) as {
+        invite: { expiresAt: string };
+      };
+      serialized.invite.expiresAt = "not-a-date";
+
+      const restored = WarRoom.deserialize(JSON.stringify(serialized));
+
+      expect(restored.hasValidInvite(invite.token)).toBe(false);
+    });
+
+    it("preserves the decline notice across a snapshot", () => {
+      const room = new WarRoom(
+        "room-decline-snapshot",
+        "Declined Snapshot",
+        createPlayer("owner", true),
+      );
+      const invite = room.createInvite();
+      const declinedAt = room.declineInvite(invite.token);
+
+      const restored = WarRoom.deserialize(room.serialize());
+
+      expect(restored.getInviteDeclinedAt()).toBe(declinedAt);
+      expect(restored.getGameState("owner")?.inviteDeclinedAt).toBe(
+        declinedAt,
+      );
+      expect(restored.hasValidInvite(invite.token)).toBe(false);
+    });
+
+    it("restores snapshots saved before invite support", () => {
+      const room = new WarRoom(
+        "room-legacy",
+        "Legacy Room",
+        createPlayer("owner", true),
+      );
+      const serialized = JSON.parse(room.serialize()) as Record<string, unknown>;
+      delete serialized.isPrivate;
+      delete serialized.invite;
+      delete serialized.inviteDeclinedAt;
+
+      const restored = WarRoom.deserialize(JSON.stringify(serialized));
+
+      expect(restored.isPrivate()).toBe(false);
+      expect(restored.getInvite()).toBeUndefined();
+      expect(restored.getInviteDeclinedAt()).toBeUndefined();
     });
   });
 });

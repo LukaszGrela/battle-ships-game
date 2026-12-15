@@ -1,0 +1,57 @@
+.InviteJoin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(
+    100dvh -
+      calc(
+        calc(var(--root-border-width) * 2) + calc(var(--root-margin) * 2) +
+          calc(var(--root-padding) * 2)
+      )
+  );
+}
+
+.emblem {
+  --anchor-emblem-width: 4rem;
+  --anchor-emblem-height: 4rem;
+  --anchor-emblem-img-width: 3rem;
+  --anchor-emblem-img-height: 3rem;
+
+  margin-bottom: 1rem;
+}
+
+.InviteJoin_card {
+  --decorated-container-decoration-url: url("/assets/ships-wheel-160.png");
+  width: min(100%, 32rem);
+  max-width: 32rem;
+}
+
+.InviteJoin_content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.muted {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  justify-content: center;
+}
+
+.error {
+  color: var(--pirates-palette-32);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}

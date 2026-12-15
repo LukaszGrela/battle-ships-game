@@ -146,6 +146,11 @@ export type TRoomState = Omit<TRoomIdentity, "owner"> & {
 
   history: THistoryEntry[];
   rematchRequest?: TRematchRequest;
+  /**
+   * Set when an invited player declines. A new invite clears it; the flag is
+   * part of the room state so the host still sees the notice after a reload.
+   */
+  inviteDeclinedAt?: string;
 };
 
 export type TGameState = Omit<
@@ -209,3 +214,46 @@ export type TAttackResult =
   | { ok: false; message: string };
 
 export type TBotDifficulty = "easy" | "medium" | "hard";
+
+export type TInviteErrorCode =
+  | "invalid-token"
+  | "invite-expired"
+  | "room-not-found"
+  | "room-full"
+  | "room-started"
+  | "another-active-game"
+  | "invalid-session"
+  | "not-owner";
+
+export interface IInviteSecret {
+  token: string;
+  expiresAt: string;
+}
+
+export interface IInviteInfo {
+  roomName: string;
+  ownerName: string;
+  expiresAt: string;
+}
+
+export type TInviteActionResult =
+  { ok: true; invite: IInviteSecret } | { ok: false; message: string };
+
+export type TInviteInfoResult =
+  | { ok: true; info: IInviteInfo }
+  | { ok: false; code: TInviteErrorCode; message: string };
+
+export type TInviteJoinResult =
+  | { ok: true; roomId: string }
+  | { ok: false; code: TInviteErrorCode; message: string };
+
+export type TInviteDeclineResult =
+  | { ok: true; roomId: string; declinedAt: string }
+  | { ok: false; code: TInviteErrorCode; message: string };
+
+export type TInviteGameResult =
+  { ok: true; roomId: string } | { ok: false; message: string };
+
+export type TOpenRoomResult =
+  | { ok: true; roomId: string }
+  | { ok: false; code: TInviteErrorCode; message: string };
