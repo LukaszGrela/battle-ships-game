@@ -15,7 +15,7 @@
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@repo/types": "workspace:*"

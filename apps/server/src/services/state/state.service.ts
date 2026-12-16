@@ -3,6 +3,7 @@ import { IClientToServerEvents, IServerToClientEvents } from "@repo/types";
 import { RESTART_RECONNECT_GRACE_MS, getStateDir } from "../../config/state";
 import { beginRestartGrace } from "../../utils/reconnectGrace";
 import { FileStateStore } from "./FileStateStore";
+import type { IStateStore } from "./IStateStore";
 import { collectStateSnapshot } from "./snapshot";
 import { restoreStateSnapshot } from "./restore";
 import type { IRestoreReport, IStateSaveResult } from "./types";
@@ -12,6 +13,7 @@ type TGameServer = Server<IClientToServerEvents, IServerToClientEvents>;
 export interface IStateServiceOptions {
   dir?: string;
   fileName?: string;
+  store?: IStateStore;
 }
 
 /**
@@ -23,18 +25,20 @@ export interface IStateServiceOptions {
  * not block the next one (the interval must keep running).
  */
 export class StateService {
-  readonly #store: FileStateStore;
+  readonly #store: IStateStore;
   #chain: Promise<unknown> = Promise.resolve();
   #lastSavedAt?: string;
 
   constructor(options: IStateServiceOptions = {}) {
-    this.#store = new FileStateStore({
-      dir: options.dir ?? getStateDir(),
-      fileName: options.fileName,
-    });
+    this.#store =
+      options.store ??
+      new FileStateStore({
+        dir: options.dir ?? getStateDir(),
+        fileName: options.fileName,
+      });
   }
 
-  get filePath(): string {
+  get filePath(): string | undefined {
     return this.#store.filePath;
   }
 
@@ -57,7 +61,7 @@ export class StateService {
   async restore(io: TGameServer): Promise<IRestoreReport> {
     // A crash during a save leaves only the temporary file behind; the real
     // snapshot (or its absence) is still authoritative.
-    await this.#store.cleanupTemporaryFile();
+    await this.#store.cleanupTemporaryFile?.();
 
     const loaded = await this.#store.load();
 

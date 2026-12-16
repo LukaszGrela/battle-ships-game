@@ -15,6 +15,7 @@ import ActiveGameRegistrySingleton from "../active-game-registry";
 import BotRunnerService from "../bot-runner";
 import ClientSessionServiceSingleton from "../client-session.service";
 import GameStatsServiceSingleton from "../game-stats.service";
+import GameEventServiceSingleton from "../game-event.service";
 import { warRoomNames } from "../WarRoomName.service";
 import { WarRoom } from "../WarRoom";
 import type {
@@ -48,6 +49,7 @@ export const restoreStateSnapshot = (
   const sessions = ClientSessionServiceSingleton.getInstance();
   const stats = GameStatsServiceSingleton.getInstance();
   const botRunner = BotRunnerService.getInstance();
+  GameEventServiceSingleton.getInstance().restore(snapshot.events ?? []);
 
   // Grouped up front: a room may only resume with a driver for every bot player
   // it contains, otherwise the restored battle would freeze.

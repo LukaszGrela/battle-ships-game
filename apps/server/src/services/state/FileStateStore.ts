@@ -69,6 +69,7 @@ export class FileStateStore {
       sessions: state.sessions.length,
       gameStats: state.gameStats.length,
       bots: (state.bots ?? []).length,
+      events: (state.events ?? []).length,
     };
   }
 

@@ -1,0 +1,343 @@
+import { MongoClient, type Collection, type Db, type Document } from "mongodb";
+import type { IMongoConfig } from "../../../config/mongo";
+import type {
+  IBotStateRecord,
+  IRoomSnapshot,
+  IStateSaveResult,
+  IStateSnapshot,
+  TStateLoadResult,
+} from "../types";
+import {
+  botStateDocumentSchema,
+  clientSessionDocumentSchema,
+  gameEventDocumentSchema,
+  gameStatsDocumentSchema,
+  roomDocumentSchema,
+  roomNameDocumentSchema,
+} from "./schemas";
+
+const COLLECTION_NAMES = {
+  rooms: "game_rooms",
+  sessions: "client_sessions",
+  bots: "bot_states",
+  stats: "game_stats",
+  events: "game_events",
+  players: "players",
+  roomNames: "room_names",
+} as const;
+
+export class MongoStateStore {
+  readonly #client: MongoClient;
+  readonly #db: Db;
+  #connected = false;
+
+  constructor(private readonly config: IMongoConfig) {
+    this.#client = new MongoClient(config.uri, {
+      serverSelectionTimeoutMS: config.serverSelectionTimeoutMs,
+    });
+    this.#db = this.#client.db(config.databaseName);
+  }
+
+  async connect(): Promise<void> {
+    if (this.#connected) return;
+    await this.#client.connect();
+    this.#connected = true;
+    await this.ensureIndexes();
+  }
+
+  async close(): Promise<void> {
+    if (!this.#connected) return;
+    await this.#client.close();
+    this.#connected = false;
+  }
+
+  async ensureIndexes(): Promise<void> {
+    await Promise.all([
+      this.#db
+        .collection(COLLECTION_NAMES.rooms)
+        .createIndex(
+          { phase: 1, "timestamps.updatedAt": -1 },
+          { name: "rooms_by_phase" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.rooms)
+        .createIndex(
+          { "timestamps.updatedAt": -1 },
+          { name: "rooms_recently_updated" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.sessions)
+        .createIndex({ gameId: 1 }, { name: "sessions_by_game" }, undefined),
+      this.#db
+        .collection(COLLECTION_NAMES.bots)
+        .createIndex({ roomId: 1 }, { name: "bots_by_room" }, undefined),
+      this.#db
+        .collection(COLLECTION_NAMES.stats)
+        .createIndex(
+          { roomId: 1, battleIndex: 1 },
+          { unique: true, name: "unique_battle_result" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .createIndex(
+          { gameId: 1, battleIndex: 1, sequence: 1 },
+          { unique: true, name: "unique_game_event_sequence" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .createIndex(
+          { playerId: 1, occurredAt: -1 },
+          { name: "events_by_player" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .createIndex(
+          { occurredAt: 1 },
+          { expireAfterSeconds: 31_536_000, name: "events_ttl_one_year" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.sessions)
+        .createIndex(
+          { disconnectedAt: 1 },
+          { expireAfterSeconds: 86_400, name: "sessions_ttl_one_day" },
+          undefined,
+        ),
+      this.#db.collection(COLLECTION_NAMES.rooms).createIndex(
+        { ttlAt: 1 },
+        {
+          expireAfterSeconds: 0,
+          name: "finished_rooms_ttl_seven_days",
+        },
+        undefined,
+      ),
+      this.#db.collection(COLLECTION_NAMES.players).createIndex(
+        { "identities.provider": 1, "identities.providerUserId": 1 },
+        {
+          unique: true,
+          name: "unique_player_identity",
+          partialFilterExpression: { "identities.0": { $exists: true } },
+        },
+        undefined,
+      ),
+    ]);
+  }
+
+  async save(state: IStateSnapshot): Promise<IStateSaveResult> {
+    await this.connect();
+    const now = new Date().toISOString();
+    const rooms = state.rooms.map((room) =>
+      roomDocumentSchema.parse({
+        _id: room.id,
+        name: room.name,
+        phase: room.phase,
+        isPrivate: false,
+        version: 0,
+        payload: room.data,
+        invite: null,
+        rematch: null,
+        timestamps: {
+          createdAt: now,
+          updatedAt: now,
+          finishedAt: room.phase === "Finished" ? now : null,
+        },
+        ...(room.phase === "Finished"
+          ? { ttlAt: new Date(Date.now() + 604_800_000) }
+          : {}),
+      }),
+    );
+    const sessions = state.sessions.map((session) =>
+      clientSessionDocumentSchema.parse({
+        _id: session.id,
+        socketId: session.socketId,
+        playerId: session.id,
+        name: session.name,
+        seed: session.seed,
+        gameId: session.gameId ?? null,
+        disconnectedAt:
+          session.disconnectedAt === undefined
+            ? null
+            : new Date(session.disconnectedAt).toISOString(),
+      }),
+    );
+    const bots = (state.bots ?? []).map((record) =>
+      botStateDocumentSchema.parse({
+        _id: `${record.roomId}:${record.bot.id}`,
+        roomId: record.roomId,
+        botId: record.bot.id,
+        difficulty: "medium",
+        payload: record.bot,
+        updatedAt: now,
+      }),
+    );
+    const stats = state.gameStats.map((record) =>
+      gameStatsDocumentSchema.parse({
+        _id: record.id,
+        roomId: record.roomId,
+        roomName: record.roomName,
+        battleIndex: record.battleIndex,
+        finishedAt: record.finishedAt,
+        byForfeit: record.byForfeit,
+        players: record.players,
+        meta: record.meta,
+      }),
+    );
+    const events = (state.events ?? []).map((event) =>
+      gameEventDocumentSchema.parse({
+        _id: event.id,
+        gameId: event.gameId,
+        battleIndex: event.battleIndex,
+        sequence: event.sequence,
+        type: event.type,
+        playerId: event.playerId,
+        opponentId: event.opponentId ?? null,
+        target: event.target ?? null,
+        result: event.result ?? null,
+        occurredAt: event.occurredAt,
+        metadata: event.metadata,
+      }),
+    );
+    const roomNames = state.roomNames.map((name) =>
+      roomNameDocumentSchema.parse({
+        _id: name,
+        roomId:
+          rooms.find((room) => room.name === name)?._id ?? `unassigned-${name}`,
+        claimedAt: now,
+      }),
+    );
+
+    await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms);
+    await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions);
+    await this.#replaceCollection(COLLECTION_NAMES.bots, bots);
+    await this.#replaceCollection(COLLECTION_NAMES.stats, stats);
+    await this.#replaceCollection(COLLECTION_NAMES.roomNames, roomNames);
+    await this.#replaceCollection(COLLECTION_NAMES.events, events);
+
+    return {
+      savedAt: now,
+      bytes: Buffer.byteLength(JSON.stringify(state)),
+      rooms: rooms.length,
+      sessions: sessions.length,
+      gameStats: stats.length,
+      bots: bots.length,
+      events: events.length,
+    };
+  }
+
+  async load(): Promise<TStateLoadResult> {
+    await this.connect();
+    const [roomDocs, sessionDocs, botDocs, statDocs, roomNameDocs, eventDocs] =
+      await Promise.all([
+        this.#db.collection(COLLECTION_NAMES.rooms).find({}).toArray(),
+        this.#db.collection(COLLECTION_NAMES.sessions).find({}).toArray(),
+        this.#db.collection(COLLECTION_NAMES.bots).find({}).toArray(),
+        this.#db.collection(COLLECTION_NAMES.stats).find({}).toArray(),
+        this.#db.collection(COLLECTION_NAMES.roomNames).find({}).toArray(),
+        this.#db.collection(COLLECTION_NAMES.events).find({}).toArray(),
+      ]);
+
+    try {
+      const rooms: IRoomSnapshot[] = roomDocs.map((document) => {
+        const room = roomDocumentSchema.parse(document);
+        return {
+          id: room._id,
+          name: room.name,
+          phase: room.phase,
+          data: room.payload,
+        };
+      });
+      const sessions = sessionDocs.map((document) => {
+        const session = clientSessionDocumentSchema.parse(document);
+        return {
+          id: session._id,
+          socketId: session.socketId,
+          name: session.name,
+          seed: session.seed,
+          ...(session.gameId ? { gameId: session.gameId } : {}),
+          ...(session.disconnectedAt
+            ? {
+                disconnectedAt: Date.parse(session.disconnectedAt),
+              }
+            : {}),
+        };
+      });
+      const bots: IBotStateRecord[] = botDocs.map((document) => {
+        const bot = botStateDocumentSchema.parse(document);
+        return { roomId: bot.roomId, bot: bot.payload as never };
+      });
+      const gameStats = statDocs.map((document) => {
+        const stats = gameStatsDocumentSchema.parse(document);
+        return { ...stats, id: stats._id };
+      });
+      const events = eventDocs.map((document) => {
+        const event = gameEventDocumentSchema.parse(document);
+        return {
+          id: event._id,
+          gameId: event.gameId,
+          battleIndex: event.battleIndex,
+          sequence: event.sequence,
+          type: event.type,
+          playerId: event.playerId,
+          ...(event.opponentId ? { opponentId: event.opponentId } : {}),
+          ...(event.target ? { target: event.target } : {}),
+          ...(event.result ? { result: event.result } : {}),
+          occurredAt: event.occurredAt,
+          metadata: event.metadata,
+        };
+      });
+      const roomNames = roomNameDocs.map((document) => {
+        const name = roomNameDocumentSchema.parse(document);
+        return name._id;
+      });
+
+      return {
+        status: "ok",
+        savedAt: new Date().toISOString(),
+        state: { rooms, sessions, bots, gameStats, roomNames, events },
+      };
+    } catch (error) {
+      return {
+        status: "corrupt",
+        reason: `invalid MongoDB document: ${(error as Error).message}`,
+      };
+    }
+  }
+
+  async clear(): Promise<void> {
+    await this.connect();
+    await Promise.all(
+      Object.values(COLLECTION_NAMES).map((name) =>
+        this.#db.collection(name).deleteMany({}),
+      ),
+    );
+  }
+
+  async #replaceCollection(name: string, documents: Document[]): Promise<void> {
+    const collection = this.#db.collection(name);
+    if (documents.length === 0) {
+      await collection.deleteMany({});
+      return;
+    }
+    await collection.bulkWrite(
+      documents.map((document) => ({
+        replaceOne: {
+          filter: { _id: document._id },
+          replacement: document,
+          upsert: true,
+        },
+      })),
+    );
+    const ids = documents.map((document) => document._id);
+    await collection.deleteMany({ _id: { $nin: ids } });
+  }
+}
+
+export { COLLECTION_NAMES };
+export type MongoCollectionName =
+  (typeof COLLECTION_NAMES)[keyof typeof COLLECTION_NAMES];
+export type MongoCollection = Collection<Document>;

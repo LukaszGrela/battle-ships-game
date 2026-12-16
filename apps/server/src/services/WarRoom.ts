@@ -1,4 +1,5 @@
 import { AVAILABLE_SHIPS } from "@repo/game-logic";
+import GameEventServiceSingleton from "./game-event.service";
 import { BattleShips } from "@repo/game-logic/src/game/BattleShips";
 import {
   EGamePhase,
@@ -265,15 +266,57 @@ export class WarRoom implements ISerializable {
     playerId: string,
     ships: (TShip & { type: "pending"; id: TCellStatusShipId })[],
   ) {
-    return !!this.currentGame?.placeShips(playerId, ships);
+    const placed = !!this.currentGame?.placeShips(playerId, ships);
+    if (placed) {
+      this.#recordEvent("ships_placed", playerId);
+    }
+    return placed;
   }
 
   attack(attackingPlayerId: string, target: TCoordinate) {
-    return this.currentGame?.attack(attackingPlayerId, target);
+    const result = this.currentGame?.attack(attackingPlayerId, target);
+    if (result !== undefined) {
+      this.#recordEvent("attack", attackingPlayerId, {
+        target,
+        result: result === 0 ? "miss" : "hit",
+      });
+    }
+    return result;
   }
 
   forfeit(forfeitingPlayerId: string): boolean {
-    return !!this.currentGame?.forfeit(forfeitingPlayerId);
+    const forfeited = !!this.currentGame?.forfeit(forfeitingPlayerId);
+    if (forfeited) {
+      this.#recordEvent("forfeit", forfeitingPlayerId);
+    }
+    return forfeited;
+  }
+
+  #recordEvent(
+    type:
+      | "ships_placed"
+      | "attack"
+      | "forfeit"
+      | "rematch_requested"
+      | "rematch_accepted"
+      | "rematch_rejected",
+    playerId: string,
+    extra: {
+      target?: TCoordinate;
+      result?: string;
+    } = {},
+  ): void {
+    const opponentId = this.getPlayers().find(
+      (player) => player.id !== playerId,
+    )?.id;
+    GameEventServiceSingleton.getInstance().record({
+      gameId: this.#id,
+      battleIndex: this.battles.length,
+      type,
+      playerId,
+      ...(opponentId ? { opponentId } : {}),
+      ...extra,
+    });
   }
 
   identifyShip(playerId: string, cell: TCellStatus): TShip | undefined {

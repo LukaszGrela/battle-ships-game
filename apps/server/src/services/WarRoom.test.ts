@@ -465,9 +465,7 @@ describe("WarRoom", () => {
       const restored = WarRoom.deserialize(room.serialize());
 
       expect(restored.getInviteDeclinedAt()).toBe(declinedAt);
-      expect(restored.getGameState("owner")?.inviteDeclinedAt).toBe(
-        declinedAt,
-      );
+      expect(restored.getGameState("owner")?.inviteDeclinedAt).toBe(declinedAt);
       expect(restored.hasValidInvite(invite.token)).toBe(false);
     });
 
@@ -477,7 +475,10 @@ describe("WarRoom", () => {
         "Legacy Room",
         createPlayer("owner", true),
       );
-      const serialized = JSON.parse(room.serialize()) as Record<string, unknown>;
+      const serialized = JSON.parse(room.serialize()) as Record<
+        string,
+        unknown
+      >;
       delete serialized.isPrivate;
       delete serialized.invite;
       delete serialized.inviteDeclinedAt;

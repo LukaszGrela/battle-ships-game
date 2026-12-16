@@ -1,6 +1,7 @@
 import type { IClientSession } from "@repo/types";
 import type { IBotPlayerSnapshot } from "../../bots/BotPlayer";
 import type { IFinishedGameRecord } from "../game-stats.service";
+import type { IGameEventSnapshot } from "../game-event.service";
 
 /** One room, already serialized by `WarRoom.serialize()`. */
 export interface IRoomSnapshot {
@@ -30,6 +31,7 @@ export interface IStateSnapshot {
    * room whose bot cannot be resumed is closed by the restore flow.
    */
   bots?: IBotStateRecord[];
+  events?: IGameEventSnapshot[];
 }
 
 /** On-disk wrapper: metadata + checksum + payload. */
@@ -52,6 +54,7 @@ export interface IStateSaveResult {
   sessions: number;
   gameStats: number;
   bots: number;
+  events: number;
 }
 
 export interface IRestoredRoomInfo {

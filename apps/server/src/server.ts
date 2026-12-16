@@ -33,6 +33,8 @@ import {
   getStateSaveToken,
   isStatePersistenceEnabled,
 } from "./config/state";
+import { getMongoConfig } from "./config/mongo";
+import { MongoStateStore } from "./services/state/mongo/MongoStateStore";
 
 export interface IGameServerOptions {
   instrumentAdminUi?: boolean;
@@ -135,12 +137,18 @@ export function createGameServer({
   // Installed first, so auth + rate limiting precede every game handler.
   security.install(io);
 
+  const mongoConfig = getMongoConfig();
   const stateEnabled =
     stateDir !== false &&
-    (stateDir !== undefined || isStatePersistenceEnabled());
+    (stateDir !== undefined ||
+      isStatePersistenceEnabled() ||
+      mongoConfig !== undefined);
+  const mongoStore = mongoConfig ? new MongoStateStore(mongoConfig) : undefined;
   const stateService = stateEnabled
     ? new StateService({
-        dir: typeof stateDir === "string" ? stateDir : getStateDir(),
+        ...(mongoStore
+          ? { store: mongoStore }
+          : { dir: typeof stateDir === "string" ? stateDir : getStateDir() }),
       })
     : undefined;
   const stateSaveToken = saveStateToken ?? getStateSaveToken();
@@ -294,6 +302,7 @@ export function createGameServer({
       liveIo = undefined as unknown as typeof io;
 
       await new Promise<void>((resolve) => io.close(() => resolve()));
+      await mongoStore?.close();
     },
     getVersion: readVersion,
   };
