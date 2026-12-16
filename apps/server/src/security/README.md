@@ -350,10 +350,10 @@ These block a correct deployment:
       Without it the client `socket.on("session_token", ...)` does not compile
       and the token never reaches the browser.
 
-      ```ts
-                                      // IServerToClientEvents
-                                      session_token: (token: string) => void;
-                                      ```
+```ts
+    // IServerToClientEvents
+    session_token: (token: string) => void;
+```
 
 - [ ] **Run `vitest` and `tsc`.** Neither has been executed against this code.
 
@@ -371,17 +371,16 @@ Ordered by how much damage the gap causes.
 - [ ] **Supply the list.** Until it is set, unknown-event rejection is inert
       (the limiter stays permissive and only the map cap protects you).
 
-      ```ts
-                                      const CLIENT_EVENTS = [
-                                        "game:move",
-                                        // ...every event in IClientToServerEvents
-                                      ] as const satisfies readonly (keyof IClientToServerEvents)[];
+```ts
+const CLIENT_EVENTS = [
+  "game:move",
+  // ...every event in IClientToServerEvents
+] as const satisfies readonly (keyof IClientToServerEvents)[];
 
-                                      createSocketSecurity({ sessionSecret, knownEvents: CLIENT_EVENTS });
-                                      ```
+createSocketSecurity({ sessionSecret, knownEvents: CLIENT_EVENTS });
+```
 
-                                      Keep it in sync with `IClientToServerEvents` — a stale list silently
-                                      drops legitimate events.
+Keep it in sync with `IClientToServerEvents` — a stale list silently drops legitimate events.
 
 ### Authorization and payloads
 

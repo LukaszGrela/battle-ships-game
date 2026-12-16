@@ -271,8 +271,8 @@ export class MongoStateStore {
         return { roomId: bot.roomId, bot: bot.payload as never };
       });
       const gameStats = statDocs.map((document) => {
-        const stats = gameStatsDocumentSchema.parse(document);
-        return { ...stats, id: stats._id };
+        const { _id, ...stats } = gameStatsDocumentSchema.parse(document);
+        return { ...stats, id: _id };
       });
       const events = eventDocs.map((document) => {
         const event = gameEventDocumentSchema.parse(document);
