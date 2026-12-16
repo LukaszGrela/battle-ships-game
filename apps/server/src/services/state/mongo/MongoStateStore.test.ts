@@ -14,6 +14,25 @@ const mongoUri =
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
 const databaseName = `battle_ships_state_test_${Date.now()}`;
 const client = new MongoClient(mongoUri);
+type PlayerCollectionDocument = {
+  _id: string;
+  displayName: string;
+  identities: Array<{
+    provider: string;
+    providerUserId: string;
+    createdAt: string;
+  }>;
+  stats: {
+    gamesPlayed: number;
+    wins: number;
+    losses: number;
+    forfeits: number;
+    shots: number;
+    hits: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+};
 const store = new MongoStateStore({
   uri: mongoUri,
   databaseName,
@@ -104,6 +123,29 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     expect(loaded.state.roomNames).toEqual(state.roomNames);
     expect(loaded.state.gameStats).toEqual(state.gameStats);
     expect(loaded.state.events).toEqual(state.events);
+
+    const players = client
+      .db(databaseName)
+      .collection<PlayerCollectionDocument>("players");
+    await expect(
+      players.findOne({ _id: "player-1" }),
+    ).resolves.toMatchObject({
+      displayName: "Captain",
+      stats: {
+        gamesPlayed: 1,
+        wins: 1,
+        losses: 0,
+        forfeits: 0,
+        shots: 1,
+        hits: 1,
+      },
+    });
+    await expect(
+      players.findOne({ _id: "session-1" }),
+    ).resolves.toMatchObject({
+      displayName: "Captain",
+      stats: { gamesPlayed: 0, shots: 0, hits: 0 },
+    });
   });
 
   it("creates the expected unique and TTL indexes", async () => {
@@ -166,6 +208,24 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
   });
 
   it("removes documents that are no longer part of the snapshot", async () => {
+    const players = client
+      .db(databaseName)
+      .collection<PlayerCollectionDocument>("players");
+    await players.updateOne(
+      { _id: "session-1" },
+      {
+        $set: {
+          identities: [
+            {
+              provider: "test",
+              providerUserId: "user-1",
+              createdAt: "2026-12-16T12:00:00.000Z",
+            },
+          ],
+        },
+      },
+    );
+
     await store.save({
       ...state,
       rooms: [],
@@ -183,5 +243,14 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     await expect(db.collection("game_events").countDocuments()).resolves.toBe(
       0,
     );
+    await expect(db.collection("players").countDocuments()).resolves.toBe(3);
+    await expect(players.findOne({ _id: "session-1" })).resolves.toMatchObject({
+      identities: [
+        {
+          provider: "test",
+          providerUserId: "user-1",
+        },
+      ],
+    });
   });
 });

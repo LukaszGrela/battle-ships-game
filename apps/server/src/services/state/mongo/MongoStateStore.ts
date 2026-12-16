@@ -12,6 +12,7 @@ import {
   clientSessionDocumentSchema,
   gameEventDocumentSchema,
   gameStatsDocumentSchema,
+  playerDocumentSchema,
   roomDocumentSchema,
   roomNameDocumentSchema,
 } from "./schemas";
@@ -210,6 +211,7 @@ export class MongoStateStore {
         claimedAt: now,
       }),
     );
+    const players = this.#buildPlayerDocuments(state, now);
 
     await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms);
     await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions);
@@ -217,6 +219,7 @@ export class MongoStateStore {
     await this.#replaceCollection(COLLECTION_NAMES.stats, stats);
     await this.#replaceCollection(COLLECTION_NAMES.roomNames, roomNames);
     await this.#replaceCollection(COLLECTION_NAMES.events, events);
+    await this.#upsertPlayerDocuments(players);
 
     return {
       savedAt: now,
@@ -314,6 +317,108 @@ export class MongoStateStore {
       Object.values(COLLECTION_NAMES).map((name) =>
         this.#db.collection(name).deleteMany({}),
       ),
+    );
+  }
+
+  #buildPlayerDocuments(state: IStateSnapshot, now: string): Document[] {
+    const players = new Map<
+      string,
+      {
+        displayName: string;
+        gamesPlayed: number;
+        wins: number;
+        losses: number;
+        forfeits: number;
+        shots: number;
+        hits: number;
+      }
+    >();
+
+    const ensurePlayer = (playerId: string, displayName: string) => {
+      const existing = players.get(playerId);
+      if (existing) {
+        if (displayName) existing.displayName = displayName;
+        return existing;
+      }
+      const created = {
+        displayName: displayName || playerId,
+        gamesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        forfeits: 0,
+        shots: 0,
+        hits: 0,
+      };
+      players.set(playerId, created);
+      return created;
+    };
+
+    for (const session of state.sessions) {
+      ensurePlayer(session.id, session.name);
+    }
+
+    for (const record of state.gameStats) {
+      for (const player of record.players) {
+        if (player.botLevel) continue;
+        const aggregate = ensurePlayer(player.id, player.name);
+        aggregate.gamesPlayed += 1;
+        if (player.result === "win") {
+          aggregate.wins += 1;
+        } else {
+          aggregate.losses += 1;
+          if (record.byForfeit) aggregate.forfeits += 1;
+        }
+      }
+    }
+
+    for (const event of state.events ?? []) {
+      const aggregate = players.get(event.playerId);
+      if (!aggregate) continue;
+      if (event.type === "attack") {
+        aggregate.shots += 1;
+        if (event.result === "hit") aggregate.hits += 1;
+      }
+    }
+
+    return Array.from(players, ([playerId, player]) =>
+      playerDocumentSchema.parse({
+        _id: playerId,
+        displayName: player.displayName,
+        identities: [],
+        stats: {
+          gamesPlayed: player.gamesPlayed,
+          wins: player.wins,
+          losses: player.losses,
+          forfeits: player.forfeits,
+          shots: player.shots,
+          hits: player.hits,
+        },
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+  }
+
+  async #upsertPlayerDocuments(documents: Document[]): Promise<void> {
+    if (documents.length === 0) return;
+    await this.#db.collection(COLLECTION_NAMES.players).bulkWrite(
+      documents.map((document) => ({
+        updateOne: {
+          filter: { _id: document._id },
+          update: {
+            $set: {
+              displayName: document.displayName,
+              stats: document.stats,
+              updatedAt: document.updatedAt,
+            },
+            $setOnInsert: {
+              identities: document.identities,
+              createdAt: document.createdAt,
+            },
+          },
+          upsert: true,
+        },
+      })),
     );
   }
 
