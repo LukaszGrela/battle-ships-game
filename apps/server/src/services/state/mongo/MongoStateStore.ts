@@ -353,10 +353,6 @@ export class MongoStateStore {
       return created;
     };
 
-    for (const session of state.sessions) {
-      ensurePlayer(session.id, session.name);
-    }
-
     for (const record of state.gameStats) {
       for (const player of record.players) {
         if (player.botLevel) continue;
@@ -369,6 +365,10 @@ export class MongoStateStore {
           if (record.byForfeit) aggregate.forfeits += 1;
         }
       }
+    }
+
+    for (const session of state.sessions) {
+      ensurePlayer(session.id, session.name);
     }
 
     for (const event of state.events ?? []) {

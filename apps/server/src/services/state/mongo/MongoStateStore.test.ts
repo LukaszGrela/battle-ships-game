@@ -14,6 +14,10 @@ const mongoUri =
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
 const databaseName = `battle_ships_state_test_${Date.now()}`;
 const client = new MongoClient(mongoUri);
+type SessionCollectionDocument = {
+  _id: string;
+  playerId: string;
+};
 type PlayerCollectionDocument = {
   _id: string;
   displayName: string;
@@ -124,6 +128,13 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     expect(loaded.state.gameStats).toEqual(state.gameStats);
     expect(loaded.state.events).toEqual(state.events);
 
+    const sessions = client
+      .db(databaseName)
+      .collection<SessionCollectionDocument>("client_sessions");
+    await expect(
+      sessions.findOne({ _id: "session-1" }),
+    ).resolves.toMatchObject({ playerId: "session-1" });
+
     const players = client
       .db(databaseName)
       .collection<PlayerCollectionDocument>("players");
@@ -146,6 +157,75 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       displayName: "Captain",
       stats: { gamesPlayed: 0, shots: 0, hits: 0 },
     });
+  });
+
+  it("merges one player across session, stats and events without bots", async () => {
+    await store.save({
+      rooms: [],
+      sessions: [
+        {
+          id: "player-1",
+          socketId: "socket-1",
+          name: "Current Captain",
+          seed: 42,
+        },
+      ],
+      roomNames: [],
+      gameStats: [
+        {
+          id: "room-forfeit#0",
+          roomId: "room-forfeit",
+          roomName: "Forfeit Sea",
+          battleIndex: 0,
+          finishedAt: "2026-12-16T12:00:00.000Z",
+          byForfeit: true,
+          players: [
+            { id: "player-1", name: "Old Captain", result: "lost" },
+            {
+              id: "bot-1",
+              name: "Robot",
+              botLevel: "easy",
+              result: "win",
+            },
+          ],
+          meta: {},
+        },
+      ],
+      bots: [],
+      events: [
+        {
+          id: "room-forfeit:0:0",
+          gameId: "room-forfeit",
+          battleIndex: 0,
+          sequence: 0,
+          type: "attack",
+          playerId: "player-1",
+          opponentId: "bot-1",
+          target: { x: 1, y: 2 },
+          result: "miss",
+          occurredAt: "2026-12-16T12:00:00.000Z",
+          metadata: {},
+        },
+      ],
+    });
+
+    const players = client
+      .db(databaseName)
+      .collection<PlayerCollectionDocument>("players");
+    await expect(
+      players.findOne({ _id: "player-1" }),
+    ).resolves.toMatchObject({
+      displayName: "Current Captain",
+      stats: {
+        gamesPlayed: 1,
+        wins: 0,
+        losses: 1,
+        forfeits: 1,
+        shots: 1,
+        hits: 0,
+      },
+    });
+    await expect(players.findOne({ _id: "bot-1" })).resolves.toBeNull();
   });
 
   it("creates the expected unique and TTL indexes", async () => {
