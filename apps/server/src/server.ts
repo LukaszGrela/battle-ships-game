@@ -34,6 +34,10 @@ import {
   isStatePersistenceEnabled,
 } from "./config/state";
 import { getMongoConfig } from "./config/mongo";
+import {
+  getGameEventsRetentionMs,
+  getHousekeepingIntervalMs,
+} from "./config/housekeeping";
 import { MongoStateStore } from "./services/state/mongo/MongoStateStore";
 import GameEventServiceSingleton from "./services/game-event.service";
 import PlayerStatsServiceSingleton from "./services/player-stats.service";
@@ -266,6 +270,15 @@ export function createGameServer({
     });
   }
 
+  const housekeeping = setInterval(() => {
+    gameEvents.prune(getGameEventsRetentionMs());
+    if (!mongoStore) return;
+    mongoStore.pruneGameEvents().catch((error) => {
+      console.error("[state] game event housekeeping failed:", error);
+    });
+  }, getHousekeepingIntervalMs());
+  housekeeping.unref();
+
   // Bots resolve their `io` lazily through this provider, so a closed server is
   // never emitted to and parallel test servers do not cross-talk.
   let liveIo: typeof io = io;
@@ -309,6 +322,7 @@ export function createGameServer({
     },
     close: async () => {
       clearInterval(reconnectSweep);
+      clearInterval(housekeeping);
       if (autosave) clearInterval(autosave);
       security.dispose();
 

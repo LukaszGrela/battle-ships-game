@@ -82,6 +82,7 @@ export const clientSessionDocumentSchema = z
     seed: z.number().int(),
     gameId: identifier.nullable().default(null),
     disconnectedAt: isoDate.nullable().default(null),
+    expiresAt: z.date().optional(),
   })
   .strict();
 
@@ -149,6 +150,7 @@ export const gameEventDocumentSchema = z
       .optional(),
     result: z.string().max(64).nullable().optional(),
     occurredAt: isoDate,
+    expiresAt: z.date().optional(),
     metadata: z.record(z.string(), jsonValue).default({}),
   })
   .strict();

@@ -128,6 +128,40 @@ export class GameEventService {
     return [...(this.#events.get(gameId) ?? [])];
   }
 
+  pruneGame(gameId: string): number {
+    const events = this.#events.get(gameId);
+    if (!events) return 0;
+    this.#events.delete(gameId);
+    return events.length;
+  }
+
+  prune(maxAgeMs: number, now: Date = new Date()): number {
+    if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 0;
+    const cutoff = now.getTime() - maxAgeMs;
+    let removed = 0;
+
+    for (const [gameId, events] of this.#events) {
+      const kept = events.filter(
+        (event) => Date.parse(event.occurredAt) >= cutoff,
+      );
+      if (kept.length === events.length) continue;
+      removed += events.length - kept.length;
+      if (kept.length === 0) {
+        this.#events.delete(gameId);
+      } else {
+        this.#events.set(gameId, kept);
+      }
+    }
+
+    return removed;
+  }
+
+  get size(): number {
+    let total = 0;
+    for (const events of this.#events.values()) total += events.length;
+    return total;
+  }
+
   restore(events: readonly IGameEventSnapshot[]): void {
     this.#events.clear();
     this.#sequences.clear();

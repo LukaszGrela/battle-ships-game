@@ -1,7 +1,10 @@
+import { getGameEventsRetentionMs } from "./housekeeping";
+
 export interface IMongoConfig {
   uri: string;
   databaseName: string;
   serverSelectionTimeoutMs: number;
+  gameEventsRetentionMs?: number;
 }
 
 const DEFAULT_DATABASE_NAME = "battle_ships_game";
@@ -22,5 +25,10 @@ export const getMongoConfig = (
       ? configuredTimeout
       : DEFAULT_SELECTION_TIMEOUT_MS;
 
-  return { uri, databaseName, serverSelectionTimeoutMs };
+  return {
+    uri,
+    databaseName,
+    serverSelectionTimeoutMs,
+    gameEventsRetentionMs: getGameEventsRetentionMs(env),
+  };
 };

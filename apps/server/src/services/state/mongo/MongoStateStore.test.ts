@@ -26,6 +26,10 @@ type SessionCollectionDocument = {
   _id: string;
   playerId: string;
 };
+type ExpiringDocument = {
+  _id: string;
+  expiresAt?: Date;
+};
 type PlayerCollectionDocument = {
   _id: string;
   displayName: string;
@@ -308,21 +312,58 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
         "unique_game_event_sequence",
         "events_by_player",
         "events_by_type_player",
-        "events_ttl_one_year",
+        "events_ttl_expires_at",
+        "events_by_game_occurred_at",
       ]),
     );
     expect(sessionIndexes.map((index) => index.name)).toEqual(
-      expect.arrayContaining(["sessions_by_game", "sessions_ttl_one_day"]),
+      expect.arrayContaining([
+        "sessions_by_game",
+        "sessions_ttl_expires_at",
+      ]),
     );
 
     const eventTtl = eventIndexes.find(
-      (index) => index.name === "events_ttl_one_year",
+      (index) => index.name === "events_ttl_expires_at",
     );
     const sessionTtl = sessionIndexes.find(
-      (index) => index.name === "sessions_ttl_one_day",
+      (index) => index.name === "sessions_ttl_expires_at",
     );
-    expect(eventTtl?.expireAfterSeconds).toBe(31_536_000);
-    expect(sessionTtl?.expireAfterSeconds).toBe(86_400);
+    expect(eventTtl?.expireAfterSeconds).toBe(0);
+    expect(sessionTtl?.expireAfterSeconds).toBe(0);
+  });
+
+  it("stores the retention deadline as a date so the TTL index can fire", async () => {
+    await store.save({
+      ...state,
+      sessions: [
+        {
+          id: "session-1",
+          socketId: "socket-1",
+          name: "Captain",
+          seed: 42,
+          gameId: "room-1",
+          disconnectedAt: Date.parse("2026-12-16T12:00:00.000Z"),
+        },
+      ],
+    });
+
+    const db = client.db(databaseName);
+    const event = await db
+      .collection<ExpiringDocument>("game_events")
+      .findOne({ _id: "room-1:0:0" });
+    const session = await db
+      .collection<ExpiringDocument>("client_sessions")
+      .findOne({ _id: "session-1" });
+
+    expect(event?.expiresAt).toBeInstanceOf(Date);
+    expect((event?.expiresAt as Date).getTime()).toBeGreaterThan(
+      Date.parse("2026-12-16T12:00:00.000Z"),
+    );
+    expect(session?.expiresAt).toBeInstanceOf(Date);
+    expect((session?.expiresAt as Date).getTime()).toBeGreaterThan(
+      Date.parse("2026-12-16T12:00:00.000Z"),
+    );
   });
 
   it("reports corrupt documents instead of restoring invalid state", async () => {
@@ -537,6 +578,102 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     await store.save(state);
     await expect(events.countDocuments()).resolves.toBe(1);
+  });
+
+  it("prunes the events of closed games and keeps the ones of live rooms", async () => {
+    await store.save(state);
+
+    const events = client
+      .db(databaseName)
+      .collection<IGameEventDocument>("game_events");
+
+    await store.appendEvents([
+      {
+        id: "room-closed:0:0",
+        gameId: "room-closed",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-1",
+        opponentId: "player-2",
+        target: { x: 2, y: 2 },
+        result: "miss",
+        occurredAt: "2020-01-01T00:00:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    const removed = await store.pruneGameEvents();
+
+    expect(removed).toBe(1);
+    await expect(events.findOne({ _id: "room-closed:0:0" })).resolves.toBeNull();
+    await expect(events.findOne({ _id: "room-1:0:0" })).resolves.toMatchObject({
+      gameId: "room-1",
+    });
+  });
+
+  it("keeps the shot and hit counters monotonic when the events are pruned", async () => {
+    const sessions = [
+      {
+        id: "player-x",
+        socketId: "socket-x",
+        name: "Shooter",
+        seed: 7,
+      },
+    ];
+    const empty = {
+      rooms: [],
+      sessions,
+      roomNames: [],
+      gameStats: [],
+      bots: [],
+      events: [],
+    };
+
+    await store.save(empty);
+    await store.appendEvents([
+      {
+        id: "room-log:0:0",
+        gameId: "room-log",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-x",
+        opponentId: "player-y",
+        target: { x: 1, y: 1 },
+        result: "hit",
+        occurredAt: "2026-12-16T13:00:00.000Z",
+        metadata: {},
+      },
+      {
+        id: "room-log:0:1",
+        gameId: "room-log",
+        battleIndex: 0,
+        sequence: 1,
+        type: "attack",
+        playerId: "player-x",
+        opponentId: "player-y",
+        target: { x: 2, y: 2 },
+        result: "miss",
+        occurredAt: "2026-12-16T13:01:00.000Z",
+        metadata: {},
+      },
+    ]);
+    await store.save(empty);
+
+    const players = client
+      .db(databaseName)
+      .collection<PlayerCollectionDocument>("players");
+    await expect(players.findOne({ _id: "player-x" })).resolves.toMatchObject({
+      stats: { shots: 2, hits: 1 },
+    });
+
+    await store.pruneGameEvents({ closedGameGraceMs: 0 });
+    await store.save(empty);
+
+    await expect(players.findOne({ _id: "player-x" })).resolves.toMatchObject({
+      stats: { shots: 2, hits: 1 },
+    });
   });
 
   it("removes snapshot collections but keeps the append-only event log", async () => {

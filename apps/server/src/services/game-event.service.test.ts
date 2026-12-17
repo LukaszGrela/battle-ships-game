@@ -145,4 +145,80 @@ describe("GameEventService", () => {
     await service.flush();
     expect(service.list("room-1")).toHaveLength(1);
   });
+
+  it("drops every event of a pruned game and keeps the sequence monotonic", () => {
+    const service = new GameEventService();
+    service.record({
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+    });
+    service.record({
+      gameId: "room-2",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-2",
+    });
+
+    expect(service.pruneGame("room-1")).toBe(1);
+    expect(service.list("room-1")).toHaveLength(0);
+    expect(service.list("room-2")).toHaveLength(1);
+    expect(service.size).toBe(1);
+
+    const next = service.record({
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+    });
+    expect(next.sequence).toBe(1);
+    expect(next.id).toBe("room-1:0:1");
+  });
+
+  it("prunes events older than the retention window", () => {
+    const service = new GameEventService();
+    service.restore([
+      {
+        id: "room-1:0:0",
+        gameId: "room-1",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-1",
+        occurredAt: "2026-01-01T00:00:00.000Z",
+        metadata: {},
+      },
+      {
+        id: "room-1:0:1",
+        gameId: "room-1",
+        battleIndex: 0,
+        sequence: 1,
+        type: "attack",
+        playerId: "player-1",
+        occurredAt: "2026-12-16T00:00:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    const removed = service.prune(30 * 24 * 60 * 60 * 1000, new Date("2026-12-17T00:00:00.000Z"));
+
+    expect(removed).toBe(1);
+    expect(service.list("room-1")).toHaveLength(1);
+    expect(service.list("room-1")[0]?.id).toBe("room-1:0:1");
+  });
+
+  it("keeps every event when the retention window is not positive", () => {
+    const service = new GameEventService();
+    service.record({
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+    });
+
+    expect(service.prune(0)).toBe(0);
+    expect(service.prune(Number.NaN)).toBe(0);
+    expect(service.list("room-1")).toHaveLength(1);
+  });
 });

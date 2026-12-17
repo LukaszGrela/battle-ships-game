@@ -11,6 +11,7 @@ import { storeGameId } from "./storeGameId";
 import { emitStats } from "./emitStats";
 import { recordFinishedGame } from "./recordFinishedGame";
 import { cancelRematchTimeout } from "./rematchTimeout";
+import GameEventServiceSingleton from "../services/game-event.service";
 
 /** A finished room is kept alive for a possible rematch, but not forever. */
 export const FINISHED_ROOM_TTL_MS = 5 * 60 * 1000;
@@ -63,6 +64,8 @@ export const closeGameRoom = (
   for (const playerId of humanPlayerIds) {
     storeGameId(playerId, undefined);
   }
+
+  GameEventServiceSingleton.getInstance().pruneGame(roomId);
 
   io.emit("open_games", registry.getOpenGames());
   emitStats(io);

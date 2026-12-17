@@ -1,6 +1,10 @@
 import type { TPlayerStats } from "@repo/types";
 import { MongoClient, type Collection, type Db, type Document } from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
+import {
+  getGameEventsRetentionMs,
+  getSessionRetentionMs,
+} from "../../../config/housekeeping";
 import type { IGameEventSnapshot } from "../../game-event.service";
 import type {
   IBotStateRecord,
@@ -30,9 +34,13 @@ const COLLECTION_NAMES = {
   roomNames: "room_names",
 } as const;
 
+const CLOSED_GAME_EVENT_GRACE_MS = 60 * 60 * 1000;
+
 export class MongoStateStore {
   readonly #client: MongoClient;
   readonly #db: Db;
+  readonly #gameEventsRetentionMs: number;
+  readonly #sessionRetentionMs: number;
   #connected = false;
   readonly #persistedEventIds = new Set<string>();
 
@@ -41,6 +49,9 @@ export class MongoStateStore {
       serverSelectionTimeoutMS: config.serverSelectionTimeoutMs,
     });
     this.#db = this.#client.db(config.databaseName);
+    this.#gameEventsRetentionMs =
+      config.gameEventsRetentionMs ?? getGameEventsRetentionMs();
+    this.#sessionRetentionMs = getSessionRetentionMs();
   }
 
   async connect(): Promise<void> {
@@ -109,15 +120,22 @@ export class MongoStateStore {
       this.#db
         .collection(COLLECTION_NAMES.events)
         .createIndex(
-          { occurredAt: 1 },
-          { expireAfterSeconds: 31_536_000, name: "events_ttl_one_year" },
+          { expiresAt: 1 },
+          { expireAfterSeconds: 0, name: "events_ttl_expires_at" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .createIndex(
+          { gameId: 1, occurredAt: -1 },
+          { name: "events_by_game_occurred_at" },
           undefined,
         ),
       this.#db
         .collection(COLLECTION_NAMES.sessions)
         .createIndex(
-          { disconnectedAt: 1 },
-          { expireAfterSeconds: 86_400, name: "sessions_ttl_one_day" },
+          { expiresAt: 1 },
+          { expireAfterSeconds: 0, name: "sessions_ttl_expires_at" },
           undefined,
         ),
       this.#db.collection(COLLECTION_NAMES.rooms).createIndex(
@@ -170,8 +188,13 @@ export class MongoStateStore {
           : {}),
       }),
     );
-    const sessions = state.sessions.map((session) =>
-      clientSessionDocumentSchema.parse({
+    const sessions = state.sessions.map((session) => {
+      const disconnectedAtMs =
+        typeof session.disconnectedAt === "number" &&
+        Number.isFinite(session.disconnectedAt)
+          ? session.disconnectedAt
+          : Date.now();
+      return clientSessionDocumentSchema.parse({
         _id: session.id,
         socketId: session.socketId,
         playerId: session.id,
@@ -181,9 +204,10 @@ export class MongoStateStore {
         disconnectedAt:
           session.disconnectedAt === undefined
             ? null
-            : new Date(session.disconnectedAt).toISOString(),
-      }),
-    );
+            : new Date(disconnectedAtMs).toISOString(),
+        expiresAt: new Date(disconnectedAtMs + this.#sessionRetentionMs),
+      });
+    });
     const bots = (state.bots ?? []).map((record) =>
       botStateDocumentSchema.parse({
         _id: `${record.roomId}:${record.bot.id}`,
@@ -255,8 +279,47 @@ export class MongoStateStore {
       target: event.target ?? null,
       result: event.result ?? null,
       occurredAt: event.occurredAt,
+      expiresAt: new Date(
+        Date.parse(event.occurredAt) + this.#gameEventsRetentionMs,
+      ),
       metadata: event.metadata,
     });
+  }
+
+  async pruneGameEvents(options?: {
+    closedGameGraceMs?: number;
+  }): Promise<number> {
+    await this.connect();
+    const graceMs = options?.closedGameGraceMs ?? CLOSED_GAME_EVENT_GRACE_MS;
+    const cutoff = new Date(Date.now() - graceMs).toISOString();
+
+    const liveRooms = await this.#db
+      .collection(COLLECTION_NAMES.rooms)
+      .find({}, { projection: { _id: 1 } })
+      .toArray();
+    const liveGameIds = liveRooms.map((room) => String(room._id));
+
+    const doomed = await this.#db
+      .collection(COLLECTION_NAMES.events)
+      .find(
+        {
+          occurredAt: { $lt: cutoff },
+          gameId: { $nin: liveGameIds },
+        },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    if (doomed.length === 0) return 0;
+
+    const doomedIds = doomed.map((document) => document._id);
+    await this.#db
+      .collection(COLLECTION_NAMES.events)
+      .deleteMany({ _id: { $in: doomedIds } });
+    for (const id of doomedIds) {
+      this.#persistedEventIds.delete(String(id));
+    }
+
+    return doomedIds.length;
   }
 
   async load(): Promise<TStateLoadResult> {
@@ -546,6 +609,7 @@ export class MongoStateStore {
               target: document.target,
               result: document.result,
               occurredAt: document.occurredAt,
+              expiresAt: document.expiresAt,
               metadata: document.metadata,
             },
           },
@@ -561,23 +625,33 @@ export class MongoStateStore {
   async #upsertPlayerDocuments(documents: Document[]): Promise<void> {
     if (documents.length === 0) return;
     await this.#db.collection(COLLECTION_NAMES.players).bulkWrite(
-      documents.map((document) => ({
-        updateOne: {
-          filter: { _id: document._id },
-          update: {
-            $set: {
-              displayName: document.displayName,
-              stats: document.stats,
-              updatedAt: document.updatedAt,
+      documents.map((document) => {
+        const stats = (document.stats ?? {}) as Record<string, number>;
+        return {
+          updateOne: {
+            filter: { _id: document._id },
+            update: {
+              $set: {
+                displayName: document.displayName,
+                "stats.gamesPlayed": stats.gamesPlayed ?? 0,
+                "stats.wins": stats.wins ?? 0,
+                "stats.losses": stats.losses ?? 0,
+                "stats.forfeits": stats.forfeits ?? 0,
+                updatedAt: document.updatedAt,
+              },
+              $max: {
+                "stats.shots": stats.shots ?? 0,
+                "stats.hits": stats.hits ?? 0,
+              },
+              $setOnInsert: {
+                identities: document.identities,
+                createdAt: document.createdAt,
+              },
             },
-            $setOnInsert: {
-              identities: document.identities,
-              createdAt: document.createdAt,
-            },
+            upsert: true,
           },
-          upsert: true,
-        },
-      })),
+        };
+      }),
     );
   }
 

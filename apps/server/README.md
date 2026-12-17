@@ -21,6 +21,9 @@ PORT=3101
 ALLOWED_ORIGINS=http://localhost:3100
 MONGO_URI=mongodb://127.0.0.1:27017
 MONGO_DB_NAME=battle_ships_game
+HOUSEKEEPING_INTERVAL_MS=900000
+GAME_EVENTS_RETENTION_DAYS=30
+SESSION_RETENTION_DAYS=1
 ```
 
 - `NODE_ENV` — set to `production` for deploys, set to `development` for dev work.
@@ -30,6 +33,9 @@ MONGO_DB_NAME=battle_ships_game
 - `MONGO_URI` — optional; when it is set the server keeps its state and the player statistics in MongoDB, otherwise the file snapshot and the in-memory statistics store are used
 - `MONGO_DB_NAME` — optional database name, defaults to `battle_ships_game`
 - `MONGO_SERVER_SELECTION_TIMEOUT_MS` — optional server selection timeout, defaults to `5000`
+- `HOUSEKEEPING_INTERVAL_MS` — optional interval of the housekeeping pass, defaults to `900000` (15 min)
+- `GAME_EVENTS_RETENTION_DAYS` — optional retention of the game event log, defaults to `30` days
+- `SESSION_RETENTION_DAYS` — optional retention of the client sessions, defaults to `1` day
 
 The server also exposes a lightweight health endpoint:
 
@@ -129,6 +135,17 @@ Per-player lifetime numbers are served by `src/services/player-stats.service.ts`
 The Mongo record wins when it is the newer one (more games played), `shots` and `hits` are merged with `max`, and a failing Mongo read falls back to the in-memory numbers instead of breaking the request. Bots are never part of the aggregation.
 
 The socket event `get_player_stats` answers with the statistics of the calling player (`TPlayerStats`: `playerId`, `displayName`, `gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) or `null` when the player has no record yet. The web client reads it in `usePlayerStatsStore` and renders it in the lobby `StatsContainer`.
+
+### Housekeeping
+
+The event log is append-only, so it needs a retention policy:
+
+- `game_events` and `client_sessions` carry an `expiresAt` date and a TTL index (`expireAfterSeconds: 0`). MongoDB deletes the documents once the date passes, so the TTL only works on real BSON dates – a string field would never expire.
+- `GameEventService.pruneGame(roomId)` drops the events of a room as soon as `closeGameRoom` tears it down, and `prune(maxAgeMs)` removes everything older than the retention window.
+- `MongoStateStore.pruneGameEvents()` deletes the documents of games that are no longer in `game_rooms` and older than one hour, and forgets their ids in the persisted-event cache.
+- The housekeeping pass runs every `HOUSEKEEPING_INTERVAL_MS` and does both; it is stopped together with the server.
+
+`players.stats` is rebuilt from `game_stats`, `client_sessions` and `game_events` on every save, so a pruned event log would reset the counters. The player documents are therefore merged monotonically: `gamesPlayed`, `wins`, `losses` and `forfeits` are overwritten, while `shots` and `hits` are only ever raised (`$max`).
 
 ## Testing
 

@@ -125,8 +125,13 @@ The server can keep its state and the player statistics in MongoDB instead of th
 | `MONGO_URI`                         | –                   | Connection string; when it is missing the file snapshot is used |
 | `MONGO_DB_NAME`                     | `battle_ships_game` | Database name                                                   |
 | `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000`              | How long the driver waits for a reachable server                |
+| `HOUSEKEEPING_INTERVAL_MS`          | `900000`            | Interval of the housekeeping pass (15 min)                      |
+| `GAME_EVENTS_RETENTION_DAYS`        | `30`                | How long the game event log is kept                            |
+| `SESSION_RETENTION_DAYS`            | `1`                 | How long a client session is kept                              |
 
 With MongoDB enabled the server stores the rooms, the client sessions, the bot states, the finished battles, the game events and the player records in the `battle_ships_game` database, and the snapshot file is not used at all. The player records live in the `players` collection and hold the lifetime statistics (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) that the lobby `StatsContainer` displays; the client reads them with the `get_player_stats` socket event.
+
+The event log and the sessions are cleaned up automatically: both collections carry an `expiresAt` date with a TTL index, and a housekeeping pass every `HOUSEKEEPING_INTERVAL_MS` removes the events of games that are already closed. The lifetime counters of a player are merged monotonically, so a pruned event log never lowers `shots` and `hits`.
 
 ## Server state persistence
 
