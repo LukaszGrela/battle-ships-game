@@ -34,6 +34,8 @@ import {
   isStatePersistenceEnabled,
 } from "./config/state";
 import { getMongoConfig } from "./config/mongo";
+import { getObservabilityConfig } from "./config/observability";
+import { metrics } from "./observability/metrics";
 import {
   getClosedGameEventGraceMs,
   getGameEventsRetentionMs,
@@ -181,6 +183,7 @@ export function createGameServer({
       })
     : undefined;
   const stateSaveToken = saveStateToken ?? getStateSaveToken();
+  const observability = getObservabilityConfig();
 
   // Restoring happens before the first connection is handled: a client that
   // reconnects immediately must find its room, its session and its gameId
@@ -221,6 +224,13 @@ export function createGameServer({
       };
     }
   })();
+
+  let restoreFinished = false;
+  let restoreFailed = false;
+  void ready.then((report) => {
+    restoreFinished = true;
+    restoreFailed = report.reason === "restore-failed";
+  });
 
   // Holding the handshake until the snapshot is applied keeps the restore
   // atomic from the client's point of view.
@@ -265,6 +275,28 @@ export function createGameServer({
       return stateService.save();
     },
     /**
+     * Readiness: the restore has to be applied and the database has to
+     * answer, otherwise the server would take traffic it cannot serve.
+     */
+    getReady: async () => {
+      if (!restoreFinished) {
+        return { ready: false, reason: "restoring" };
+      }
+      if (restoreFailed) {
+        return { ready: false, reason: "restore-failed" };
+      }
+      if (mongoStore) {
+        const connected = await mongoStore.ping();
+        if (!connected) {
+          return { ready: false, reason: "mongo-unreachable" };
+        }
+      }
+      return { ready: true };
+    },
+    ...(observability.metricsEnabled
+      ? { getMetrics: () => metrics.renderPrometheus() }
+      : {}),
+    /**
      * Reached from `ExecStop` (see `scripts/notify-restart.sh`), so the players
      * are warned even when the SIGTERM never lands or the supervisor kills the
      * cgroup outright.
@@ -298,6 +330,7 @@ export function createGameServer({
   }
 
   const housekeeping = setInterval(() => {
+    stateService?.alerts.checkStaleSave();
     gameEvents.prune(getGameEventsRetentionMs());
     // The log of a closed room stays readable for a while, so a player who
     // comes back to the lobby can still replay the battle.

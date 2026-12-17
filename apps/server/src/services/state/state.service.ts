@@ -7,6 +7,9 @@ import type { IStateStore } from "./IStateStore";
 import { collectStateSnapshot } from "./snapshot";
 import { restoreStateSnapshot } from "./restore";
 import type { IRestoreReport, IStateSaveResult } from "./types";
+import { metrics } from "../../observability/metrics";
+import { AlertManager, createAlertSink } from "../../observability/alerts";
+import { getObservabilityConfig } from "../../config/observability";
 
 type TGameServer = Server<IClientToServerEvents, IServerToClientEvents>;
 
@@ -14,6 +17,8 @@ export interface IStateServiceOptions {
   dir?: string;
   fileName?: string;
   store?: IStateStore;
+  /** Alerts about the state; the server creates one by default. */
+  alerts?: AlertManager;
 }
 
 /**
@@ -26,6 +31,7 @@ export interface IStateServiceOptions {
  */
 export class StateService {
   readonly #store: IStateStore;
+  readonly #alerts: AlertManager;
   #chain: Promise<unknown> = Promise.resolve();
   #lastSavedAt?: string;
 
@@ -36,6 +42,20 @@ export class StateService {
         dir: options.dir ?? getStateDir(),
         fileName: options.fileName,
       });
+    const observability = getObservabilityConfig();
+    this.#alerts =
+      options.alerts ??
+      new AlertManager({
+        sink: createAlertSink(observability.alertWebhookUrl),
+        saveFailureThreshold: observability.alertSaveFailureThreshold,
+        staleSaveMs: observability.alertStaleSaveMs,
+        cooldownMs: observability.alertCooldownMs,
+      });
+  }
+
+  /** The alerts of this state service. */
+  get alerts(): AlertManager {
+    return this.#alerts;
   }
 
   get filePath(): string | undefined {
@@ -48,9 +68,21 @@ export class StateService {
 
   save(): Promise<IStateSaveResult> {
     const run = this.#chain.then(async () => {
-      const result = await this.#store.save(collectStateSnapshot());
-      this.#lastSavedAt = result.savedAt;
-      return result;
+      const startedAt = Date.now();
+      try {
+        const result = await this.#store.save(collectStateSnapshot());
+        this.#lastSavedAt = result.savedAt;
+        metrics.increment("state_save_total", { result: "success" });
+        metrics.observe("state_save_duration_ms", Date.now() - startedAt);
+        metrics.setGauge("state_last_save_timestamp_ms", Date.now());
+        this.#alerts.recordSaveSuccess();
+        return result;
+      } catch (error) {
+        metrics.increment("state_save_total", { result: "failure" });
+        metrics.observe("state_save_duration_ms", Date.now() - startedAt);
+        this.#alerts.recordSaveFailure(error);
+        throw error;
+      }
     });
 
     this.#chain = run.catch(() => undefined);
@@ -59,6 +91,21 @@ export class StateService {
   }
 
   async restore(io: TGameServer): Promise<IRestoreReport> {
+    const startedAt = Date.now();
+    try {
+      const report = await this.#restore(io);
+      metrics.increment("state_restore_total", { result: "ok" });
+      metrics.observe("state_restore_duration_ms", Date.now() - startedAt);
+      metrics.setGauge("state_restored_rooms", report.rooms.length);
+      return report;
+    } catch (error) {
+      metrics.increment("state_restore_total", { result: "failure" });
+      metrics.observe("state_restore_duration_ms", Date.now() - startedAt);
+      throw error;
+    }
+  }
+
+  async #restore(io: TGameServer): Promise<IRestoreReport> {
     // A crash during a save leaves only the temporary file behind; the real
     // snapshot (or its absence) is still authoritative.
     await this.#store.cleanupTemporaryFile?.();

@@ -12,6 +12,11 @@ import {
   type Filter,
 } from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
+import { metrics } from "../../../observability/metrics";
+import {
+  isTransientMongoError,
+  withRetry,
+} from "../../../observability/retry";
 import {
   getGameEventsRetentionMs,
   getSessionRetentionMs,
@@ -63,6 +68,9 @@ export class MongoStateStore {
   readonly #sessionRetentionMs: number;
   #connected = false;
   readonly #persistedEventIds = new Set<string>();
+  readonly #retryAttempts: number;
+  readonly #retryBaseDelayMs: number;
+  readonly #retryMaxDelayMs: number;
 
   constructor(private readonly config: IMongoConfig) {
     this.#client = new MongoClient(config.uri, {
@@ -72,6 +80,9 @@ export class MongoStateStore {
     this.#gameEventsRetentionMs =
       config.gameEventsRetentionMs ?? getGameEventsRetentionMs();
     this.#sessionRetentionMs = getSessionRetentionMs();
+    this.#retryAttempts = Math.max(1, config.retryAttempts ?? 3);
+    this.#retryBaseDelayMs = config.retryBaseDelayMs ?? 100;
+    this.#retryMaxDelayMs = config.retryMaxDelayMs ?? 2_000;
   }
 
   async connect(): Promise<void> {
@@ -185,7 +196,55 @@ export class MongoStateStore {
     ]);
   }
 
+  /**
+   * Runs a database operation with a retry on transient failures and records
+   * how it went.
+   *
+   * A broken connection or a server that is still electing a primary clears
+   * up by itself, so those failures are retried. A rejected document or a
+   * broken schema is permanent - retrying it only hides the real problem.
+   */
+  async #run<T>(operation: string, fn: () => Promise<T>): Promise<T> {
+    const startedAt = Date.now();
+    try {
+      const result = await withRetry(fn, {
+        attempts: this.#retryAttempts,
+        baseDelayMs: this.#retryBaseDelayMs,
+        maxDelayMs: this.#retryMaxDelayMs,
+        isTransient: isTransientMongoError,
+        onRetry: (error, attempt, delayMs) => {
+          metrics.increment("mongo_retry_total", { operation });
+          console.error(
+            `[mongo] ${operation} failed (attempt ${attempt}), retrying in ${delayMs} ms:`,
+            error,
+          );
+        },
+      });
+      metrics.increment("mongo_operation_total", {
+        operation,
+        result: "success",
+      });
+      metrics.observe("mongo_operation_duration_ms", Date.now() - startedAt, {
+        operation,
+      });
+      return result;
+    } catch (error) {
+      metrics.increment("mongo_operation_total", {
+        operation,
+        result: "failure",
+      });
+      metrics.observe("mongo_operation_duration_ms", Date.now() - startedAt, {
+        operation,
+      });
+      throw error;
+    }
+  }
+
   async save(state: IStateSnapshot): Promise<IStateSaveResult> {
+    return this.#run("save", () => this.#saveSnapshot(state));
+  }
+
+  async #saveSnapshot(state: IStateSnapshot): Promise<IStateSaveResult> {
     await this.connect();
     const now = new Date().toISOString();
     const rooms = state.rooms.map((room) =>
@@ -282,6 +341,10 @@ export class MongoStateStore {
 
   async appendEvents(events: readonly TGameEventSnapshot[]): Promise<void> {
     if (events.length === 0) return;
+    await this.#run("appendEvents", () => this.#appendEvents(events));
+  }
+
+  async #appendEvents(events: readonly TGameEventSnapshot[]): Promise<void> {
     await this.connect();
     const documents = events.map((event) => this.#toEventDocument(event));
     await this.#upsertEventDocuments(documents);
@@ -307,6 +370,12 @@ export class MongoStateStore {
   }
 
   async pruneGameEvents(options?: {
+    closedGameGraceMs?: number;
+  }): Promise<number> {
+    return this.#run("pruneGameEvents", () => this.#pruneGameEvents(options));
+  }
+
+  async #pruneGameEvents(options?: {
     closedGameGraceMs?: number;
   }): Promise<number> {
     await this.connect();
@@ -343,6 +412,10 @@ export class MongoStateStore {
   }
 
   async load(): Promise<TStateLoadResult> {
+    return this.#run("load", () => this.#load());
+  }
+
+  async #load(): Promise<TStateLoadResult> {
     await this.connect();
     const [roomDocs, sessionDocs, botDocs, statDocs, roomNameDocs] =
       await Promise.all([
@@ -427,6 +500,10 @@ export class MongoStateStore {
   }
 
   async clear(): Promise<void> {
+    await this.#run("clear", () => this.#clear());
+  }
+
+  async #clear(): Promise<void> {
     await this.connect();
     this.#persistedEventIds.clear();
     await Promise.all(
@@ -437,6 +514,10 @@ export class MongoStateStore {
   }
 
   async readPlayerStats(playerId: string): Promise<TPlayerStats | null> {
+    return this.#run("readPlayerStats", () => this.#readPlayerStats(playerId));
+  }
+
+  async #readPlayerStats(playerId: string): Promise<TPlayerStats | null> {
     await this.connect();
     const document = await this.#db
       .collection<TPlayerStatsDocument>(COLLECTION_NAMES.players)
@@ -448,6 +529,10 @@ export class MongoStateStore {
   }
 
   async readLeaderboard(limit = 10): Promise<TPlayerStats[]> {
+    return this.#run("readLeaderboard", () => this.#readLeaderboard(limit));
+  }
+
+  async #readLeaderboard(limit = 10): Promise<TPlayerStats[]> {
     await this.connect();
     const documents = await this.#db
       .collection<TPlayerStatsDocument>(COLLECTION_NAMES.players)
@@ -466,6 +551,10 @@ export class MongoStateStore {
   }
 
   async readBattles(query: IBattleQuery = {}): Promise<IGameHistoryEntry[]> {
+    return this.#run("readBattles", () => this.#readBattles(query));
+  }
+
+  async #readBattles(query: IBattleQuery = {}): Promise<IGameHistoryEntry[]> {
     await this.connect();
     const filter: Filter<TStringIdDocument> = {};
     if (query.roomId) filter.roomId = query.roomId;
@@ -489,6 +578,10 @@ export class MongoStateStore {
   }
 
   async readBattle(id: string): Promise<IGameHistoryEntry | null> {
+    return this.#run("readBattle", () => this.#readBattle(id));
+  }
+
+  async #readBattle(id: string): Promise<IGameHistoryEntry | null> {
     await this.connect();
     const document = await this.#db
       .collection<TStringIdDocument>(COLLECTION_NAMES.stats)
@@ -501,6 +594,10 @@ export class MongoStateStore {
   }
 
   async readEvents(query: IEventQuery = {}): Promise<IGameEventRecord[]> {
+    return this.#run("readEvents", () => this.#readEvents(query));
+  }
+
+  async #readEvents(query: IEventQuery = {}): Promise<IGameEventRecord[]> {
     await this.connect();
     const filter: Filter<TStringIdDocument> = {};
     if (query.gameId) filter.gameId = query.gameId;
@@ -538,8 +635,10 @@ export class MongoStateStore {
     try {
       await this.connect();
       await this.#db.command({ ping: 1 });
+      metrics.increment("mongo_ping_total", { result: "success" });
       return true;
     } catch (error) {
+      metrics.increment("mongo_ping_total", { result: "failure" });
       console.error("[state] mongo ping failed:", error);
       return false;
     }

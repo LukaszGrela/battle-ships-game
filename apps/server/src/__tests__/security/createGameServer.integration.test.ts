@@ -102,6 +102,19 @@ describe("createGameServer (integration)", () => {
       client.disconnect();
     }
   });
+  it("serves the readiness probe and the metrics over HTTP", async () => {
+    ctx = await createTestServer();
+    await ctx.server.ready;
+
+    const ready = await fetch(`${ctx.url}/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toMatchObject({ status: "ready" });
+
+    const metrics = await fetch(`${ctx.url}/metrics`);
+    expect(metrics.status).toBe(200);
+    expect(metrics.headers.get("content-type")).toContain("text/plain");
+  });
+
   it("accepts a browser origin on the allowlist", async () => {
     ctx = await createTestServer({ allowedOrigins: ["https://example.test"] });
     const { client } = ctx.connectClient({

@@ -212,6 +212,51 @@ describe("services/state/http", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it("serves the readiness probe", async () => {
+    const { handler } = createHandler({
+      getReady: async () => ({ ready: true }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/ready" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({ status: "ready" });
+  });
+
+  it("answers with 503 when the server is not ready", async () => {
+    const { handler } = createHandler({
+      getReady: async () => ({ ready: false, reason: "mongo-unreachable" }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/ready" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "not-ready",
+      reason: "mongo-unreachable",
+    });
+  });
+
+  it("serves the metrics in the Prometheus format", async () => {
+    const { handler } = createHandler({
+      getMetrics: () => "battleship_state_save_total 1\n",
+    });
+
+    const res = await call(handler, { method: "GET", url: "/metrics" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("battleship_state_save_total 1");
+    expect(res.headers["content-type"]).toContain("text/plain");
+  });
+
+  it("hides the metrics when they are not configured", async () => {
+    const { handler } = createHandler();
+
+    const res = await call(handler, { method: "GET", url: "/metrics" });
+
+    expect(res.statusCode).toBe(404);
+  });
+
   it("keeps unknown paths at 404", async () => {
     const { handler } = createHandler();
 

@@ -25,6 +25,14 @@ HOUSEKEEPING_INTERVAL_MS=900000
 GAME_EVENTS_RETENTION_DAYS=30
 CLOSED_GAME_EVENT_GRACE_MINUTES=60
 SESSION_RETENTION_DAYS=1
+METRICS_ENABLED=true
+MONGO_RETRY_ATTEMPTS=3
+MONGO_RETRY_BASE_DELAY_MS=100
+MONGO_RETRY_MAX_DELAY_MS=2000
+STATE_ALERT_WEBHOOK_URL=
+STATE_ALERT_SAVE_FAILURE_THRESHOLD=3
+STATE_ALERT_STALE_SAVE_MS=300000
+STATE_ALERT_COOLDOWN_MS=60000
 ```
 
 - `NODE_ENV` — set to `production` for deploys, set to `development` for dev work.
@@ -38,12 +46,36 @@ SESSION_RETENTION_DAYS=1
 - `GAME_EVENTS_RETENTION_DAYS` — optional retention of the game event log, defaults to `30` days
 - `CLOSED_GAME_EVENT_GRACE_MINUTES` — optional time the log of a closed room stays readable, defaults to `60` minutes
 - `SESSION_RETENTION_DAYS` — optional retention of the client sessions, defaults to `1` day
+- `METRICS_ENABLED` — optional; when it is `false` the `/metrics` endpoint answers with `404`, defaults to `true`
+- `MONGO_RETRY_ATTEMPTS` — optional number of attempts of a MongoDB operation, defaults to `3`
+- `MONGO_RETRY_BASE_DELAY_MS` — optional delay of the first retry, defaults to `100` ms
+- `MONGO_RETRY_MAX_DELAY_MS` — optional upper bound of a single retry delay, defaults to `2000` ms
+- `STATE_ALERT_WEBHOOK_URL` — optional webhook that receives the alerts (Slack, Discord, a custom endpoint); without it the alerts are only logged
+- `STATE_ALERT_SAVE_FAILURE_THRESHOLD` — optional number of failed saves in a row that raise an alert, defaults to `3`
+- `STATE_ALERT_STALE_SAVE_MS` — optional age of the last successful save that raises a "stale save" alert, defaults to `300000` ms
+- `STATE_ALERT_COOLDOWN_MS` — optional minimal distance between two identical alerts, defaults to `60000` ms
 
 The server also exposes a lightweight health endpoint:
 
 ```sh
 curl http://localhost:3101/health
 ```
+
+## Fault tolerance and observability
+
+The server survives a database that blinks: every MongoDB operation goes through a retry with an exponential backoff and a jitter of +-25 %. Only the *transient* failures are retried (a lost connection, a server that is still electing a primary, a timeout); a rejected document or a broken schema fails right away, because retrying it would only hide the real problem.
+
+Three endpoints describe the state of the server:
+
+```sh
+curl http://localhost:3101/health   # liveness and the status of MongoDB
+curl http://localhost:3101/ready    # readiness: the restore is applied and MongoDB answers
+curl http://localhost:3101/metrics  # the metrics in the Prometheus text format
+```
+
+`/ready` answers with `503` while the state is being restored or while MongoDB does not answer, so a load balancer stops sending traffic to a server that cannot serve it. `/metrics` exposes the counters, gauges and durations of the saves, the restores and the database operations, prefixed with `battleship_` (for example `battleship_state_save_total{result="success"}`).
+
+When the state cannot be written anymore, the server raises an alert instead of failing silently: `state.save.failing` (critical) after the configured number of failed saves in a row, `state.save.recovered` (info) after the next successful save, and `state.save.stale` (warning) when no save succeeded for too long. The alerts are logged and, when `STATE_ALERT_WEBHOOK_URL` is set, sent to that webhook.
 
 ## Core server behavior
 

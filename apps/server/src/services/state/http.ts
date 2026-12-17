@@ -41,6 +41,13 @@ export interface IStateHttpContext {
   announceRestart?: (reason: TServerRestartReason) => Promise<void>;
   /** Status of the database; without it the probe reports "not configured". */
   getMongoStatus?: () => Promise<IMongoHealthStatus>;
+  /**
+   * Readiness of the server: the restore has finished and the database
+   * answers. Without it the server counts as ready.
+   */
+  getReady?: () => Promise<{ ready: boolean; reason?: string }>;
+  /** The metrics of the server in the Prometheus text format. */
+  getMetrics?: () => string;
   now?: () => number;
 }
 
@@ -145,6 +152,45 @@ export const createStateHttpHandler = (context: IStateHttpContext) => {
         version: await context.getVersion(),
         mongo,
       });
+      return;
+    }
+
+    if (pathname === "/ready") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        notFound(res);
+        return;
+      }
+
+      const readiness = context.getReady
+        ? await context.getReady()
+        : { ready: true };
+
+      sendJson(res, readiness.ready ? 200 : 503, {
+        status: readiness.ready ? "ready" : "not-ready",
+        reason: readiness.reason ?? null,
+        timestamp: now(),
+      });
+      return;
+    }
+
+    if (pathname === "/metrics") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        notFound(res);
+        return;
+      }
+
+      if (!context.getMetrics) {
+        notFound(res);
+        return;
+      }
+
+      const payload = context.getMetrics();
+      res.writeHead(200, {
+        "content-type": "text/plain; version=0.0.4; charset=utf-8",
+        "content-length": Buffer.byteLength(payload),
+        "cache-control": "no-store",
+      });
+      res.end(req.method === "HEAD" ? undefined : payload);
       return;
     }
 
