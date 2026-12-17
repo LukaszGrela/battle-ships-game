@@ -1,7 +1,16 @@
 import { MongoClient } from "mongodb";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import type { IStateSnapshot } from "../types";
 import { MongoStateStore } from "./MongoStateStore";
+import type { IGameEventDocument } from "./schemas";
 
 const testEnv = (
   globalThis as {
@@ -12,7 +21,6 @@ const mongoUri =
   testEnv?.MONGO_TEST_URI ??
   "mongodb://127.0.0.1:27018/battle_ships_state_test";
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
-const databaseName = `battle_ships_state_test_${Date.now()}`;
 const client = new MongoClient(mongoUri);
 type SessionCollectionDocument = {
   _id: string;
@@ -37,11 +45,6 @@ type PlayerCollectionDocument = {
   createdAt: string;
   updatedAt: string;
 };
-const store = new MongoStateStore({
-  uri: mongoUri,
-  databaseName,
-  serverSelectionTimeoutMs: 5_000,
-});
 
 const state: IStateSnapshot = {
   rooms: [
@@ -96,14 +99,30 @@ const state: IStateSnapshot = {
 };
 
 describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
+  let databaseName: string;
+  let store: MongoStateStore;
+
   beforeAll(async () => {
     await client.connect();
-    await client.db(databaseName).dropDatabase();
   });
 
   afterAll(async () => {
-    await client.db(databaseName).dropDatabase();
     await client.close();
+  });
+
+  beforeEach(() => {
+    databaseName = `battle_ships_state_test_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2)}`;
+    store = new MongoStateStore({
+      uri: mongoUri,
+      databaseName,
+      serverSelectionTimeoutMs: 5_000,
+    });
+  });
+
+  afterEach(async () => {
+    await client.db(databaseName).dropDatabase();
     await store.close();
   });
 
@@ -249,6 +268,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       expect.arrayContaining([
         "unique_game_event_sequence",
         "events_by_player",
+        "events_by_type_player",
         "events_ttl_one_year",
       ]),
     );
@@ -282,7 +302,9 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
   });
 
   it("appends events without a snapshot and keeps them idempotent", async () => {
-    const events = client.db(databaseName).collection("game_events");
+    const events = client
+      .db(databaseName)
+      .collection<IGameEventDocument>("game_events");
     const appended = await events.countDocuments();
 
     await store.appendEvents([
@@ -346,7 +368,141 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     await events.deleteMany({ gameId: "room-async" });
   });
 
+  it("aggregates player stats from the persisted event log", async () => {
+    const sessions = [
+      {
+        id: "player-x",
+        socketId: "socket-x",
+        name: "Shooter",
+        seed: 7,
+      },
+    ];
+
+    await store.save({
+      rooms: [],
+      sessions,
+      roomNames: [],
+      gameStats: [],
+      bots: [],
+      events: [],
+    });
+
+    await store.appendEvents([
+      {
+        id: "room-log:0:0",
+        gameId: "room-log",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-x",
+        opponentId: "player-y",
+        target: { x: 1, y: 1 },
+        result: "hit",
+        occurredAt: "2026-12-16T13:00:00.000Z",
+        metadata: {},
+      },
+      {
+        id: "room-log:0:1",
+        gameId: "room-log",
+        battleIndex: 0,
+        sequence: 1,
+        type: "attack",
+        playerId: "player-x",
+        opponentId: "player-y",
+        target: { x: 2, y: 2 },
+        result: "miss",
+        occurredAt: "2026-12-16T13:01:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    await store.save({
+      rooms: [],
+      sessions,
+      roomNames: [],
+      gameStats: [],
+      bots: [],
+      events: [],
+    });
+
+    const players = client
+      .db(databaseName)
+      .collection<PlayerCollectionDocument>("players");
+    await expect(players.findOne({ _id: "player-x" })).resolves.toMatchObject({
+      displayName: "Shooter",
+      stats: { shots: 2, hits: 1 },
+    });
+  });
+
+  it("restores only the events of the rooms that still exist", async () => {
+    await store.save(state);
+
+    await store.appendEvents([
+      {
+        id: "room-gone:0:0",
+        gameId: "room-gone",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-1",
+        opponentId: "player-2",
+        target: { x: 4, y: 4 },
+        result: "miss",
+        occurredAt: "2026-12-16T13:30:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    const loaded = await store.load();
+    expect(loaded.status).toBe("ok");
+    if (loaded.status !== "ok") return;
+
+    expect((loaded.state.events ?? []).map((event) => event.id)).toEqual([
+      "room-1:0:0",
+    ]);
+
+    const events = client
+      .db(databaseName)
+      .collection<IGameEventDocument>("game_events");
+    await expect(events.countDocuments()).resolves.toBe(2);
+  });
+
+  it("does not rewrite events that are already persisted", async () => {
+    await store.save(state);
+
+    const events = client
+      .db(databaseName)
+      .collection<IGameEventDocument>("game_events");
+    await events.updateOne(
+      { _id: "room-1:0:0" },
+      { $set: { "metadata.tampered": true } },
+    );
+
+    await store.save(state);
+
+    await expect(events.findOne({ _id: "room-1:0:0" })).resolves.toMatchObject({
+      metadata: { tampered: true },
+    });
+  });
+
+  it("writes the event log again after the state was cleared", async () => {
+    await store.save(state);
+
+    const events = client
+      .db(databaseName)
+      .collection<IGameEventDocument>("game_events");
+    await expect(events.countDocuments()).resolves.toBe(1);
+
+    await store.clear();
+    await expect(events.countDocuments()).resolves.toBe(0);
+
+    await store.save(state);
+    await expect(events.countDocuments()).resolves.toBe(1);
+  });
+
   it("removes snapshot collections but keeps the append-only event log", async () => {
+    await store.save(state);
+
     const players = client
       .db(databaseName)
       .collection<PlayerCollectionDocument>("players");

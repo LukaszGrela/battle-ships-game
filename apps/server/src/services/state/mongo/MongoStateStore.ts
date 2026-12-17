@@ -32,6 +32,7 @@ export class MongoStateStore {
   readonly #client: MongoClient;
   readonly #db: Db;
   #connected = false;
+  readonly #persistedEventIds = new Set<string>();
 
   constructor(private readonly config: IMongoConfig) {
     this.#client = new MongoClient(config.uri, {
@@ -94,6 +95,13 @@ export class MongoStateStore {
         .createIndex(
           { playerId: 1, occurredAt: -1 },
           { name: "events_by_player" },
+          undefined,
+        ),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .createIndex(
+          { type: 1, playerId: 1 },
+          { name: "events_by_type_player" },
           undefined,
         ),
       this.#db
@@ -200,15 +208,13 @@ export class MongoStateStore {
         claimedAt: now,
       }),
     );
-    const players = this.#buildPlayerDocuments(state, now);
-
     await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms);
     await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions);
     await this.#replaceCollection(COLLECTION_NAMES.bots, bots);
     await this.#replaceCollection(COLLECTION_NAMES.stats, stats);
     await this.#replaceCollection(COLLECTION_NAMES.roomNames, roomNames);
     await this.#upsertEventDocuments(events);
-    await this.#upsertPlayerDocuments(players);
+    await this.#upsertPlayerDocuments(await this.#buildPlayerDocuments(now));
 
     return {
       savedAt: now,
@@ -246,15 +252,20 @@ export class MongoStateStore {
 
   async load(): Promise<TStateLoadResult> {
     await this.connect();
-    const [roomDocs, sessionDocs, botDocs, statDocs, roomNameDocs, eventDocs] =
+    const [roomDocs, sessionDocs, botDocs, statDocs, roomNameDocs] =
       await Promise.all([
         this.#db.collection(COLLECTION_NAMES.rooms).find({}).toArray(),
         this.#db.collection(COLLECTION_NAMES.sessions).find({}).toArray(),
         this.#db.collection(COLLECTION_NAMES.bots).find({}).toArray(),
         this.#db.collection(COLLECTION_NAMES.stats).find({}).toArray(),
         this.#db.collection(COLLECTION_NAMES.roomNames).find({}).toArray(),
-        this.#db.collection(COLLECTION_NAMES.events).find({}).toArray(),
       ]);
+
+    const roomIds = roomDocs.map((document) => String(document._id));
+    const eventDocs = await this.#db
+      .collection(COLLECTION_NAMES.events)
+      .find({ gameId: { $in: roomIds } })
+      .toArray();
 
     try {
       const rooms: IRoomSnapshot[] = roomDocs.map((document) => {
@@ -325,6 +336,7 @@ export class MongoStateStore {
 
   async clear(): Promise<void> {
     await this.connect();
+    this.#persistedEventIds.clear();
     await Promise.all(
       Object.values(COLLECTION_NAMES).map((name) =>
         this.#db.collection(name).deleteMany({}),
@@ -332,7 +344,29 @@ export class MongoStateStore {
     );
   }
 
-  #buildPlayerDocuments(state: IStateSnapshot, now: string): Document[] {
+  async #buildPlayerDocuments(now: string): Promise<Document[]> {
+    const [statDocs, sessionDocs, shotDocs] = await Promise.all([
+      this.#db.collection(COLLECTION_NAMES.stats).find({}).toArray(),
+      this.#db.collection(COLLECTION_NAMES.sessions).find({}).toArray(),
+      this.#db
+        .collection(COLLECTION_NAMES.events)
+        .aggregate([
+          { $match: { type: "attack" } },
+          {
+            $group: {
+              _id: "$playerId",
+              shots: { $sum: 1 },
+              hits: {
+                $sum: {
+                  $cond: [{ $eq: ["$result", "hit"] }, 1, 0],
+                },
+              },
+            },
+          },
+        ])
+        .toArray(),
+    ]);
+
     const players = new Map<
       string,
       {
@@ -365,31 +399,50 @@ export class MongoStateStore {
       return created;
     };
 
-    for (const record of state.gameStats) {
-      for (const player of record.players) {
-        if (player.botLevel) continue;
-        const aggregate = ensurePlayer(player.id, player.name);
+    for (const document of statDocs) {
+      const byForfeit = document.byForfeit === true;
+      const statPlayers = Array.isArray(document.players)
+        ? (document.players as Array<{
+            id?: string;
+            name?: string;
+            botLevel?: string;
+            result?: string;
+          }>)
+        : [];
+
+      for (const player of statPlayers) {
+        if (!player.id || player.botLevel) continue;
+        const aggregate = ensurePlayer(player.id, player.name ?? "");
         aggregate.gamesPlayed += 1;
         if (player.result === "win") {
           aggregate.wins += 1;
         } else {
           aggregate.losses += 1;
-          if (record.byForfeit) aggregate.forfeits += 1;
+          if (byForfeit) aggregate.forfeits += 1;
         }
       }
     }
 
-    for (const session of state.sessions) {
-      ensurePlayer(session.id, session.name);
+    for (const document of sessionDocs) {
+      const playerId =
+        typeof document.playerId === "string"
+          ? document.playerId
+          : typeof document._id === "string"
+            ? document._id
+            : "";
+      if (!playerId) continue;
+      ensurePlayer(
+        playerId,
+        typeof document.name === "string" ? document.name : "",
+      );
     }
 
-    for (const event of state.events ?? []) {
-      const aggregate = players.get(event.playerId);
+    for (const document of shotDocs) {
+      const playerId = typeof document._id === "string" ? document._id : "";
+      const aggregate = players.get(playerId);
       if (!aggregate) continue;
-      if (event.type === "attack") {
-        aggregate.shots += 1;
-        if (event.result === "hit") aggregate.hits += 1;
-      }
+      aggregate.shots = Number(document.shots) || 0;
+      aggregate.hits = Number(document.hits) || 0;
     }
 
     return Array.from(players, ([playerId, player]) =>
@@ -412,9 +465,12 @@ export class MongoStateStore {
   }
 
   async #upsertEventDocuments(documents: Document[]): Promise<void> {
-    if (documents.length === 0) return;
+    const pending = documents.filter(
+      (document) => !this.#persistedEventIds.has(String(document._id)),
+    );
+    if (pending.length === 0) return;
     await this.#db.collection(COLLECTION_NAMES.events).bulkWrite(
-      documents.map((document) => ({
+      pending.map((document) => ({
         updateOne: {
           filter: { _id: document._id },
           update: {
@@ -435,6 +491,9 @@ export class MongoStateStore {
         },
       })),
     );
+    for (const document of pending) {
+      this.#persistedEventIds.add(String(document._id));
+    }
   }
 
   async #upsertPlayerDocuments(documents: Document[]): Promise<void> {
