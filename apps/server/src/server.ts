@@ -82,6 +82,22 @@ export interface IGameServerOptions {
 
 const DEV_ORIGINS = ["http://localhost:3100", "http://localhost:3102"];
 
+/**
+ * Base path of the Socket.IO engine. Everything below it belongs to the
+ * engine, the polling handshake included.
+ */
+export const SOCKET_IO_PATH = "/socket.io";
+
+/**
+ * True for requests the Socket.IO engine owns.
+ *
+ * The engine writes the handshake in a later tick, so an answer from our own
+ * HTTP handler wins the race: the client gets a 404 instead of the engine.io
+ * handshake packet and the polling transport stays dead.
+ */
+const isSocketIoRequest = (url: string | undefined): boolean =>
+  (url ?? "").startsWith(`${SOCKET_IO_PATH}/`);
+
 const LEASE_WAIT_INTERVAL_MS = 2_000;
 
 const sleep = (ms: number): Promise<void> =>
@@ -169,6 +185,7 @@ export function createGameServer({
   const io = new Server<IClientToServerEvents, IServerToClientEvents>(
     httpServer,
     {
+      path: SOCKET_IO_PATH,
       cors: {
         origin: origins,
         methods: ["GET", "POST"],
@@ -361,6 +378,12 @@ export function createGameServer({
   });
 
   httpServer.on("request", (req, res) => {
+    // The engine owns the Socket.IO path: it answers the handshake in a later
+    // tick, and our answer would win the race.
+    if (isSocketIoRequest(req.url)) {
+      return;
+    }
+
     void handleHttpRequest(req, res);
   });
 

@@ -85,6 +85,20 @@ and the development dependencies are removed.
 The folder that is deployed on the platform is `apps/server/dist`. The
 `dist/main.js` bundle is built for Node 22 (`target: "node22"`).
 
+**The platform does not build anything.** It clones the repository, runs
+`npm install` in the app folder and starts it with `npm start`. The root of
+this repository can therefore not be deployed as it is:
+
+- the root `package.json` has no `start` script, and there is no `app.js` or
+  `server.js` next to it,
+- `apps/server/dist` is not part of the repository (`dist` is ignored),
+- `npm install` in the root only sees the root `package.json`, because the
+  workspaces live in `pnpm-workspace.yaml`, which npm does not read.
+
+So the deployed unit is the **built** `apps/server/dist` folder - pushed as
+its own repository or as the app folder of the application, so that the
+checkout on the platform already contains `main.js` and `package.json`.
+
 ## 4. The write lease: one writer at a time
 
 During a restart EvenNode runs the old and the new process **side by side** and
