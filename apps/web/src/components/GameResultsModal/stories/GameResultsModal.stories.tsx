@@ -70,11 +70,11 @@ const meta = {
 } satisfies Meta<typeof GameResultsModal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Victory: Story = { args: { open: false } };
+export const Victory: TStory = { args: { open: false } };
 
-export const Defeat: Story = {
+export const Defeat: TStory = {
   args: {
     open: false,
     gameState: {

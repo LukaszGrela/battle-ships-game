@@ -3,7 +3,7 @@ import styles from "./RoomNameInput.module.css";
 import { Hourglass, Close, Tick } from "../icons";
 import { classNames } from "../../utils/classNames";
 
-interface RoomNameInputProps {
+interface IRoomNameInputProps {
   className?: string;
 
   status: "idle" | "invalid" | "valid" | "taken" | "pending";
@@ -23,7 +23,7 @@ export function RoomNameInput({
   status,
   children,
   className,
-}: RoomNameInputProps) {
+}: IRoomNameInputProps) {
   return (
     <div
       className={classNames(styles.RoomNameInput, className)}

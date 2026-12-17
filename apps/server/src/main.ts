@@ -32,6 +32,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
     } catch (err) {
       throw new Error(
         `Invalid regex in ALLOWED_ORIGINS: ${pattern} (${(err as Error).message})`,
+        { cause: err },
       );
     }
   });

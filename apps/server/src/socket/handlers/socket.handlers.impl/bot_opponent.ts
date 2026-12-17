@@ -35,7 +35,7 @@ export const factoryBotOpponentHandler =
     }
     const session = ClientSessionServiceSingleton.getInstance();
     const clientId = getSession(socket).playerId;
-    let clientSession = session.readSession(clientId);
+    const clientSession = session.readSession(clientId);
 
     if (!clientSession || clientSession.gameId !== roomId.id) {
       socket.emit("error", "Invalid session");

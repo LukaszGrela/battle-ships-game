@@ -146,7 +146,7 @@ The ranking in `LeaderboardContainer` is fed by `useLeaderboardStore`. The hook 
 
 ## Battle history and replay
 
-`useGameHistoryStore` asks the server for `get_game_history` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TGameHistoryEntry` list. `useGameReplay` asks for `get_game_replay` with the id of the selected battle and keeps the ordered `TGameEventRecord` log.
+`useGameHistoryStore` asks the server for `get_game_history` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `IGameHistoryEntry` list. `useGameReplay` asks for `get_game_replay` with the id of the selected battle and keeps the ordered `IGameEventRecord` log.
 
 The lobby renders the history in `GameHistoryContainer` ("Battle log"): the room name, the battle index, the finish time, the result of every player and a "Replay" button per battle. The replay of the selected battle is shown as a list of events. An old battle can have an empty replay, because the server prunes the event log.
 

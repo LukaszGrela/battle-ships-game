@@ -10,7 +10,7 @@ import {
 } from "vitest";
 import type { IStateSnapshot } from "../types";
 import { MongoStateStore } from "./MongoStateStore";
-import type { IGameEventDocument } from "./schemas";
+import type { TGameEventDocument } from "./schemas";
 
 const testEnv = (
   globalThis as {
@@ -22,15 +22,15 @@ const mongoUri =
   "mongodb://127.0.0.1:27018/battle_ships_state_test";
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
 const client = new MongoClient(mongoUri);
-type SessionCollectionDocument = {
+type TSessionCollectionDocument = {
   _id: string;
   playerId: string;
 };
-type ExpiringDocument = {
+type TExpiringDocument = {
   _id: string;
   expiresAt?: Date;
 };
-type PlayerCollectionDocument = {
+type TPlayerCollectionDocument = {
   _id: string;
   displayName: string;
   identities: Array<{
@@ -153,14 +153,14 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const sessions = client
       .db(databaseName)
-      .collection<SessionCollectionDocument>("client_sessions");
+      .collection<TSessionCollectionDocument>("client_sessions");
     await expect(sessions.findOne({ _id: "session-1" })).resolves.toMatchObject(
       { playerId: "session-1" },
     );
 
     const players = client
       .db(databaseName)
-      .collection<PlayerCollectionDocument>("players");
+      .collection<TPlayerCollectionDocument>("players");
     await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
       displayName: "Captain",
       stats: {
@@ -230,7 +230,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const players = client
       .db(databaseName)
-      .collection<PlayerCollectionDocument>("players");
+      .collection<TPlayerCollectionDocument>("players");
     await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
       displayName: "Current Captain",
       stats: {
@@ -395,10 +395,10 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const db = client.db(databaseName);
     const event = await db
-      .collection<ExpiringDocument>("game_events")
+      .collection<TExpiringDocument>("game_events")
       .findOne({ _id: "room-1:0:0" });
     const session = await db
-      .collection<ExpiringDocument>("client_sessions")
+      .collection<TExpiringDocument>("client_sessions")
       .findOne({ _id: "session-1" });
 
     expect(event?.expiresAt).toBeInstanceOf(Date);
@@ -429,7 +429,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
   it("appends events without a snapshot and keeps them idempotent", async () => {
     const events = client
       .db(databaseName)
-      .collection<IGameEventDocument>("game_events");
+      .collection<TGameEventDocument>("game_events");
     const appended = await events.countDocuments();
 
     await store.appendEvents([
@@ -552,7 +552,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const players = client
       .db(databaseName)
-      .collection<PlayerCollectionDocument>("players");
+      .collection<TPlayerCollectionDocument>("players");
     await expect(players.findOne({ _id: "player-x" })).resolves.toMatchObject({
       displayName: "Shooter",
       stats: { shots: 2, hits: 1 },
@@ -588,7 +588,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const events = client
       .db(databaseName)
-      .collection<IGameEventDocument>("game_events");
+      .collection<TGameEventDocument>("game_events");
     await expect(events.countDocuments()).resolves.toBe(2);
   });
 
@@ -597,7 +597,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const events = client
       .db(databaseName)
-      .collection<IGameEventDocument>("game_events");
+      .collection<TGameEventDocument>("game_events");
     await events.updateOne(
       { _id: "room-1:0:0" },
       { $set: { "metadata.tampered": true } },
@@ -615,7 +615,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const events = client
       .db(databaseName)
-      .collection<IGameEventDocument>("game_events");
+      .collection<TGameEventDocument>("game_events");
     await expect(events.countDocuments()).resolves.toBe(1);
 
     await store.clear();
@@ -630,7 +630,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const events = client
       .db(databaseName)
-      .collection<IGameEventDocument>("game_events");
+      .collection<TGameEventDocument>("game_events");
 
     await store.appendEvents([
       {
@@ -710,7 +710,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const players = client
       .db(databaseName)
-      .collection<PlayerCollectionDocument>("players");
+      .collection<TPlayerCollectionDocument>("players");
     await expect(players.findOne({ _id: "player-x" })).resolves.toMatchObject({
       stats: { shots: 2, hits: 1 },
     });
@@ -728,7 +728,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const players = client
       .db(databaseName)
-      .collection<PlayerCollectionDocument>("players");
+      .collection<TPlayerCollectionDocument>("players");
     await players.updateOne(
       { _id: "session-1" },
       {

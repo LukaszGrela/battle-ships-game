@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EGamePhase, IPlayer, TCellStatusShipId, TShip } from "@repo/types";
+import {
+  EGamePhase,
+  IClientToServerEvents,
+  IPlayer,
+  IServerToClientEvents,
+  TCellStatusShipId,
+  TShip,
+} from "@repo/types";
+import { Server } from "socket.io";
 import ClientSessionServiceSingleton from "../services/client-session.service";
 import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import { WarRoom } from "../services/WarRoom";
@@ -76,7 +84,7 @@ describe("reconnectGrace", () => {
     const io = {
       to: vi.fn().mockReturnValue({ emit }),
       emit: vi.fn(),
-    } as any;
+    } as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
 
     expireDisconnectedPlayers(io);
 

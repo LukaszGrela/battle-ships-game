@@ -158,6 +158,15 @@ export const restoreStateSnapshot = (
     rooms.push({ id: room.id, name: room.name, phase, rematchReset });
   }
 
+  // The log of a room that was not restored belongs to a battle that is over:
+  // it stays readable for the grace period and the housekeeping drops it later.
+  const gameEvents = GameEventServiceSingleton.getInstance();
+  for (const gameId of new Set(
+    gameEvents.list().map((event) => event.gameId),
+  )) {
+    if (!restoredIds.has(gameId)) gameEvents.closeGame(gameId);
+  }
+
   let gameStats = 0;
   for (const record of snapshot.gameStats) {
     // `recordGame` is idempotent by record id, so a snapshot written twice can

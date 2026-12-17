@@ -23,35 +23,35 @@ import {
   toCssRule,
   toCssVars,
   toJsxStyle,
-  type RibbonConfig,
-  type RibbonField,
-  type RibbonGroup,
+  type IRibbonConfig,
+  type IRibbonField,
+  type TRibbonGroup,
 } from "./Ribbon.config";
 import styles from "./RibbonConfigurator.module.css";
 import { PirateAvatar } from "../../PirateAvatar/PirateAvatar";
 
 export interface IRibbonConfiguratorProps {
   /** Początkowa konfiguracja — domyślnie preset „Swallowtail”. */
-  initialConfig?: RibbonConfig;
+  initialConfig?: IRibbonConfig;
   /** Treść podglądowej wstążki. */
   children?: ReactNode;
   /** Nazwa selektora w generowanym CSS. */
   defaultSelector?: string;
   /** Wywoływane po każdej zmianie — pozwala wynieść stan wyżej. */
-  onConfigChange?: (config: RibbonConfig) => void;
+  onConfigChange?: (config: IRibbonConfig) => void;
   className?: string;
 }
 
-type OutputFormat = "css" | "jsx";
+type TOutputFormat = "css" | "jsx";
 
-const PRESETS: { name: string; config: RibbonConfig }[] = [
+const PRESETS: { name: string; config: IRibbonConfig }[] = [
   { name: "Domyślny", config: RIBBON_DEFAULTS },
   { name: "Swallowtail", config: SWALLOWTAIL_CONFIG },
   { name: "Avatar", config: AVATAR_CONFIG },
 ];
 
 /** Grupy, które opisują jedno zakończenie — tam ląduje przycisk „skopiuj na drugie”. */
-const SIDE_OF_GROUP: Partial<Record<RibbonGroup, "left" | "right">> = {
+const SIDE_OF_GROUP: Partial<Record<TRibbonGroup, "left" | "right">> = {
   "Lewe zakończenie": "left",
   "Prawe zakończenie": "right",
 };
@@ -82,11 +82,11 @@ export const RibbonConfigurator = ({
   onConfigChange,
   className,
 }: IRibbonConfiguratorProps) => {
-  const [config, setConfig] = useState<RibbonConfig>(() => ({
+  const [config, setConfig] = useState<IRibbonConfig>(() => ({
     ...initialConfig,
   }));
   const [selector, setSelector] = useState(defaultSelector);
-  const [format, setFormat] = useState<OutputFormat>("css");
+  const [format, setFormat] = useState<TOutputFormat>("css");
   const [onlyChanged, setOnlyChanged] = useState(true);
   const [showFoldIcons, setShowFoldIcons] = useState(true);
   const [avatarOnLeft, setAvatarOnLeft] = useState(false);
@@ -117,7 +117,7 @@ export const RibbonConfigurator = ({
   );
 
   const updateField = useCallback(
-    (key: keyof RibbonConfig, value: string | number) => {
+    (key: keyof IRibbonConfig, value: string | number) => {
       setConfig((previous) => {
         const next = { ...previous, [key]: value };
         onConfigChange?.(next);
@@ -127,7 +127,7 @@ export const RibbonConfigurator = ({
     [onConfigChange],
   );
 
-  const applyConfig = (next: RibbonConfig) => {
+  const applyConfig = (next: IRibbonConfig) => {
     setConfig(next);
     setOutputDraft(null);
     setImportStatus(null);
@@ -202,7 +202,7 @@ export const RibbonConfigurator = ({
       return;
     }
 
-    const next: RibbonConfig = { ...config, ...parsed.config };
+    const next: IRibbonConfig = { ...config, ...parsed.config };
     setConfig(next);
     onConfigChange?.(next);
     setOutputDraft(null);
@@ -482,10 +482,10 @@ export const RibbonConfigurator = ({
 /* ── Pojedyncze pole ────────────────────────────────────────────────────── */
 
 interface IFieldProps {
-  field: RibbonField;
-  config: RibbonConfig;
+  field: IRibbonField;
+  config: IRibbonConfig;
   /** `RibbonConfig[keyof RibbonConfig]` to `string | number`, więc wystarczy ta sygnatura. */
-  onChange: (key: keyof RibbonConfig, value: string | number) => void;
+  onChange: (key: keyof IRibbonConfig, value: string | number) => void;
 }
 
 const numberFrom = (event: ChangeEvent<HTMLInputElement>): number => {

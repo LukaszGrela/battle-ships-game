@@ -21,12 +21,12 @@ const meta = {
 } satisfies Meta<typeof OpponentTurnModal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
 /**
  * **Note:** Modal will auto close after 10s.
  */
-export const Default: Story = {
+export const Default: TStory = {
   args: {
     open: false,
     onClose: () => {},
@@ -59,7 +59,7 @@ export const Default: Story = {
  * Showcase rotating messages, every 3s the message will change.
  * **Note:** Modal will auto close after 10s.
  */
-export const RotatingMessages: Story = {
+export const RotatingMessages: TStory = {
   args: {
     open: false,
     onClose: () => {},

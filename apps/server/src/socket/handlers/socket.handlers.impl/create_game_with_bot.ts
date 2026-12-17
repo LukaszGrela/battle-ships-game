@@ -1,6 +1,5 @@
 import { Server, Socket } from "socket.io";
 import {
-  EGamePhase,
   IClientToServerEvents,
   IServerToClientEvents,
   TBotDifficulty,

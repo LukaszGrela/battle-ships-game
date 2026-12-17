@@ -29,11 +29,11 @@ const meta = {
 } satisfies Meta<typeof RematchRequestSentModal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 /**
  * **Note:** Modal will auto close after 10s.
  */
-export const Pending: Story = {
+export const Pending: TStory = {
   render: (props) => {
     const { isOpen, open, close } = useDisclosure(false);
 
@@ -66,7 +66,7 @@ export const Pending: Story = {
 /**
  * **Note:** Modal will auto close after 10s.
  */
-export const CancelledByPlayer: Story = {
+export const CancelledByPlayer: TStory = {
   args: {
     request: {
       ...pendingRequest,
@@ -108,7 +108,7 @@ export const CancelledByPlayer: Story = {
 /**
  * **Note:** Modal will auto close after 10s.
  */
-export const CancelledByTimeout: Story = {
+export const CancelledByTimeout: TStory = {
   args: {
     request: {
       ...pendingRequest,

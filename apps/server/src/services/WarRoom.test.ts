@@ -1,6 +1,7 @@
 import { expect, describe, it, vi } from "vitest";
 import { EGamePhase, IPlayer, TCellStatusShipId, TShip } from "@repo/types";
 import { WarRoom } from "./WarRoom";
+import GameEventServiceSingleton from "./game-event.service";
 
 const createPlayer = (id: string, owner = false): IPlayer => ({
   id,
@@ -488,6 +489,86 @@ describe("WarRoom", () => {
       expect(restored.isPrivate()).toBe(false);
       expect(restored.getInvite()).toBeUndefined();
       expect(restored.getInviteDeclinedAt()).toBeUndefined();
+    });
+  });
+
+  describe("game log", () => {
+    const createPlayingRoom = (id: string) => {
+      const room = new WarRoom(id, "Log Room", createPlayer("owner", true));
+      room.addPlayer(createPlayer("opponent"));
+      expect(room.placeShips("owner", createFleet())).toBe(true);
+      expect(room.placeShips("opponent", createFleet())).toBe(true);
+      return room;
+    };
+
+    it("records the shot and the sunk ship in the game log", () => {
+      const room = createPlayingRoom("room-log");
+      expect(room.getTurn()).toBe("owner");
+
+      // The last ship of the fleet covers two cells: (0,8) and (1,8).
+      expect(room.attack("owner", { x: 0, y: 8 })).toBe(105);
+      expect(room.attack("opponent", { x: 5, y: 0 })).toBe(0);
+      expect(room.attack("owner", { x: 1, y: 8 })).toBe(1005);
+
+      const events = GameEventServiceSingleton.getInstance().list("room-log");
+      expect(events.map((event) => event.type)).toEqual([
+        "ships_placed",
+        "ships_placed",
+        "attack",
+        "attack",
+        "attack",
+        "ship_sunk",
+      ]);
+
+      const sunkEvent = events.at(-1)!;
+      expect(sunkEvent.playerId).toBe("owner");
+      expect(sunkEvent.opponentId).toBe("opponent");
+      expect(sunkEvent.battleIndex).toBe(0);
+      expect(sunkEvent.target).toEqual({ x: 1, y: 8 });
+      expect(sunkEvent.metadata.shipId).toBe(5);
+    });
+
+    it("does not record a shot that never reached the board", () => {
+      const room = createPlayingRoom("room-illegal-shot");
+
+      // Not the player's turn: the shot is rejected before the board.
+      expect(room.attack("opponent", { x: 0, y: 0 })).toBeLessThan(0);
+
+      const events = GameEventServiceSingleton.getInstance().list(
+        "room-illegal-shot",
+      );
+      expect(events.filter((event) => event.type === "attack")).toHaveLength(0);
+    });
+
+    it("records the end of the battle in the game log", () => {
+      const room = createPlayingRoom("room-finished-log");
+      expect(room.forfeit("owner")).toBe(true);
+
+      expect(room.recordBattleFinished()).toBe(true);
+
+      const events = GameEventServiceSingleton.getInstance().list(
+        "room-finished-log",
+      );
+      const finished = events.filter((event) => event.type === "game_finished");
+
+      expect(finished).toHaveLength(1);
+      expect(finished[0]!.playerId).toBe("opponent");
+      expect(finished[0]!.opponentId).toBe("owner");
+      expect(finished[0]!.battleIndex).toBe(0);
+      expect(finished[0]!.metadata.byForfeit).toBe(true);
+    });
+
+    it("does not record the end of a battle that is still running", () => {
+      const room = createPlayingRoom("room-running-log");
+
+      expect(room.recordBattleFinished()).toBe(false);
+
+      const events = GameEventServiceSingleton.getInstance().list(
+        "room-running-log",
+      );
+      expect(
+        events.filter((event) => event.type === "game_finished"),
+      ).toHaveLength(0);
     });
   });
 });

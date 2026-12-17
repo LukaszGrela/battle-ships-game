@@ -4,7 +4,7 @@ import ActiveGameRegistrySingleton from "../../../services/active-game-registry"
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
 import { dataTampered } from "./data_tampered";
-import { createIo, createSocket } from "./__tests/utils";
+import { createIo, createSocket, currentGameOf } from "./__tests/utils";
 
 const sessionService = ClientSessionServiceSingleton.getInstance();
 const activeGames = ActiveGameRegistrySingleton.getInstance();
@@ -56,7 +56,7 @@ describe("dataTampered", () => {
       createPlayer("tampered-client", true),
     );
     room.addPlayer(createPlayer("opponent"));
-    const game = (room as any).currentGame;
+    const game = currentGameOf(room);
     game.phase = EGamePhase.Playing;
     game.updatePlayer({ id: "tampered-client", ready: true });
     game.updatePlayer({ id: "opponent", ready: true });

@@ -1,5 +1,5 @@
 export { MongoStateStore, COLLECTION_NAMES } from "./MongoStateStore";
-export type { MongoCollection, MongoCollectionName } from "./MongoStateStore";
+export type { TMongoCollection, TTMongoCollectionName } from "./MongoStateStore";
 export {
   botStateDocumentSchema,
   clientSessionDocumentSchema,
@@ -10,10 +10,10 @@ export {
   roomNameDocumentSchema,
 } from "./schemas";
 export type {
-  IBotStateDocument,
-  IClientSessionDocument,
-  IGameEventDocument,
-  IGameStatsDocument,
-  IPlayerDocument,
-  IRoomDocument,
+  TBotStateDocument,
+  TClientSessionDocument,
+  TGameEventDocument,
+  TGameStatsDocument,
+  TPlayerDocument,
+  TRoomDocument,
 } from "./schemas";

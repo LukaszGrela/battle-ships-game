@@ -283,7 +283,7 @@ function pick<T extends readonly unknown[]>(
  * - `"Revenge"`                          (Ship part / Single word)
  */
 export function getPirateyName(seed?: number): string {
-  let random = seed ? seedRandom(seed) : undefined;
+  const random = seed ? seedRandom(seed) : undefined;
 
   const roll = random ? random.nextFloat() : Math.random();
 
@@ -356,7 +356,7 @@ export function getPirateyName(seed?: number): string {
 
 /** Generates a simple, short pirate name (1-3 words, no long epithets). */
 export function getShortPirateName(seed?: number): string {
-  let random = seed ? seedRandom(seed) : undefined;
+  const random = seed ? seedRandom(seed) : undefined;
 
   const formats = [
     () => `${pick(ADJECTIVES, random)} ${pick(INSULTS, random)}`, // "Salty Dog"

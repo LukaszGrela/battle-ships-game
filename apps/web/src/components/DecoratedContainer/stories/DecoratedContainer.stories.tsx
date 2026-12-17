@@ -26,18 +26,18 @@ const meta = {
 } satisfies Meta<typeof DecoratedContainer>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: TStory = {};
 
-export const WithoutHeader: Story = {
+export const WithoutHeader: TStory = {
   args: {
     header: undefined,
     children: <p>Content without a decorated heading.</p>,
   },
 };
 
-export const CustomContainer: Story = {
+export const CustomContainer: TStory = {
   args: {
     header: "Fleet status",
     containerClassName: "fleet-status",

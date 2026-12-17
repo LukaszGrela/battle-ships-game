@@ -30,6 +30,12 @@ const EMPTY_TIMESTAMP: TGameTimeStamps = {
 };
 
 /**
+ * The cell status of a destroyed ship is the ship id plus this offset
+ * (`TCellStatusShipDestroyed` in `@repo/types`).
+ */
+const DESTROYED_SHIP_OFFSET = 1000;
+
+/**
  * Encapsulates active game identifier (room id and room name).
  * - Holds current's game state.
  * - Holds list of previous games states (rematch).
@@ -111,7 +117,7 @@ export class WarRoom implements ISerializable {
     return this.currentGame?.getPhase();
   }
 
-  getTurn(): String | undefined {
+  getTurn(): string | undefined {
     return this.currentGame?.getTurn();
   }
 
@@ -275,11 +281,22 @@ export class WarRoom implements ISerializable {
 
   attack(attackingPlayerId: string, target: TCoordinate) {
     const result = this.currentGame?.attack(attackingPlayerId, target);
-    if (result !== undefined) {
+    // A negative result is a rejected shot (wrong turn, same cell, wrong
+    // phase) – it never reached the board, so it is not a move of the battle.
+    if (result !== undefined && result >= 0) {
       this.#recordEvent("attack", attackingPlayerId, {
         target,
         result: result === 0 ? "miss" : "hit",
       });
+
+      if (result > DESTROYED_SHIP_OFFSET) {
+        const shipId = result - DESTROYED_SHIP_OFFSET;
+        this.#recordEvent("ship_sunk", attackingPlayerId, {
+          target,
+          result: `ship-${shipId}`,
+          metadata: { shipId },
+        });
+      }
     }
     return result;
   }
@@ -292,10 +309,31 @@ export class WarRoom implements ISerializable {
     return forfeited;
   }
 
+  /**
+   * Records the end-of-battle marker in the append-only game log.
+   *
+   * The marker closes the log of the battle, so a replay shows how the battle
+   * ended and not only the shots. The caller owns the idempotency – the
+   * statistics and the marker share the same key, so the marker is written
+   * once per battle.
+   */
+  recordBattleFinished(): boolean {
+    const summary = this.getFinishedBattleSummary();
+    if (!summary) return false;
+
+    this.#recordEvent("game_finished", summary.winnerId, {
+      result: summary.byForfeit ? "forfeit" : "win",
+      metadata: { byForfeit: summary.byForfeit },
+    });
+    return true;
+  }
+
   #recordEvent(
     type:
       | "ships_placed"
       | "attack"
+      | "ship_sunk"
+      | "game_finished"
       | "forfeit"
       | "rematch_requested"
       | "rematch_accepted"
@@ -304,6 +342,7 @@ export class WarRoom implements ISerializable {
     extra: {
       target?: TCoordinate;
       result?: string;
+      metadata?: Record<string, unknown>;
     } = {},
   ): void {
     const opponentId = this.getPlayers().find(

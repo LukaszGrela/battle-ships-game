@@ -176,6 +176,62 @@ describe("GameEventService", () => {
     expect(next.id).toBe("room-1:0:1");
   });
 
+  it("keeps the events of a closed game until the grace period is over", () => {
+    const service = new GameEventService();
+    service.record({
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+    });
+    service.record({
+      gameId: "room-2",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-2",
+    });
+
+    const closedAt = new Date("2026-12-17T10:00:00.000Z");
+    expect(service.closeGame("room-1", closedAt)).toBe(1);
+    expect(service.closedGameCount).toBe(1);
+
+    // Inside the grace period nothing is dropped.
+    expect(
+      service.pruneClosed(
+        60 * 60 * 1000,
+        new Date("2026-12-17T10:30:00.000Z"),
+      ),
+    ).toBe(0);
+    expect(service.list("room-1")).toHaveLength(1);
+
+    // After the grace period the log of the closed game is gone, the log of
+    // the open game stays.
+    expect(
+      service.pruneClosed(
+        60 * 60 * 1000,
+        new Date("2026-12-17T11:30:00.000Z"),
+      ),
+    ).toBe(1);
+    expect(service.list("room-1")).toHaveLength(0);
+    expect(service.list("room-2")).toHaveLength(1);
+    expect(service.closedGameCount).toBe(0);
+  });
+
+  it("does not drop anything when the grace period is not positive", () => {
+    const service = new GameEventService();
+    service.record({
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+    });
+    service.closeGame("room-1");
+
+    expect(service.pruneClosed(0)).toBe(0);
+    expect(service.pruneClosed(Number.NaN)).toBe(0);
+    expect(service.list("room-1")).toHaveLength(1);
+  });
+
   it("prunes events older than the retention window", () => {
     const service = new GameEventService();
     service.restore([

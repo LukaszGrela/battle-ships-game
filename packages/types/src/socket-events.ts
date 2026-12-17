@@ -16,7 +16,7 @@ import {
   TOpenRoomResult,
 } from "./game";
 import { TCoordinate, IClientSession } from "./game-logic";
-import type { TGameEventRecord, TGameHistoryEntry } from "./game-history";
+import type { IGameEventRecord, IGameHistoryEntry } from "./game-history";
 
 export interface IClientToServerEvents {
   /**
@@ -74,7 +74,7 @@ export interface IClientToServerEvents {
    * database when MongoDB is enabled, otherwise from the in-memory statistics.
    * @param callback the battles, empty when there is no battle yet
    */
-  get_game_history: (callback: (entries: TGameHistoryEntry[]) => void) => void;
+  get_game_history: (callback: (entries: IGameHistoryEntry[]) => void) => void;
 
   /**
    * Replay of one battle: the ordered log of the events of the given game.
@@ -86,7 +86,7 @@ export interface IClientToServerEvents {
    */
   get_game_replay: (
     payload: { gameId: string },
-    callback: (events: TGameEventRecord[]) => void,
+    callback: (events: IGameEventRecord[]) => void,
   ) => void;
 
   /**

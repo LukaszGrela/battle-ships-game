@@ -22,7 +22,7 @@ export type TGameEventType =
  * from: `sequence` orders the events of one battle, `battleIndex` separates
  * the rematches played in the same room.
  */
-export interface TGameEventRecord {
+export interface IGameEventRecord {
   id: string;
   gameId: string;
   battleIndex: number;
@@ -39,7 +39,7 @@ export interface TGameEventRecord {
 /**
  * One participant of a finished battle, seen from that participant's side.
  */
-export interface TGameHistoryPlayer {
+export interface IGameHistoryPlayer {
   id: string;
   name: string;
   botLevel?: TBotDifficulty;
@@ -49,12 +49,12 @@ export interface TGameHistoryPlayer {
 /**
  * One finished battle. The identifier is `${roomId}#${battleIndex}`.
  */
-export interface TGameHistoryEntry {
+export interface IGameHistoryEntry {
   id: string;
   roomId: string;
   roomName: string;
   battleIndex: number;
   finishedAt: string;
   byForfeit: boolean;
-  players: TGameHistoryPlayer[];
+  players: IGameHistoryPlayer[];
 }

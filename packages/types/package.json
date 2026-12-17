@@ -7,9 +7,11 @@
     "build": "tsc",
     "check-types": "tsc --noEmit",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "lint": "eslint \"**/*.ts\"",
     "prebuild": "pnpm clean"
   },
   "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*"
   }
 }

@@ -35,6 +35,7 @@ import {
 } from "./config/state";
 import { getMongoConfig } from "./config/mongo";
 import {
+  getClosedGameEventGraceMs,
   getGameEventsRetentionMs,
   getHousekeepingIntervalMs,
 } from "./config/housekeeping";
@@ -298,6 +299,9 @@ export function createGameServer({
 
   const housekeeping = setInterval(() => {
     gameEvents.prune(getGameEventsRetentionMs());
+    // The log of a closed room stays readable for a while, so a player who
+    // comes back to the lobby can still replay the battle.
+    gameEvents.pruneClosed(getClosedGameEventGraceMs());
     if (!mongoStore) return;
     mongoStore.pruneGameEvents().catch((error) => {
       console.error("[state] game event housekeeping failed:", error);

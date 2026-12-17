@@ -4,7 +4,6 @@ import {
   EGamePhase,
   IClientToServerEvents,
   IServerToClientEvents,
-  TAttackResult,
   TCellStatusShipId,
   TGameState,
   TShip,
@@ -20,7 +19,7 @@ export const TEST_SESSION_SECRET =
 const activeGames = ActiveGameRegistrySingleton.getInstance();
 const sessions = ClientSessionServiceSingleton.getInstance();
 
-type TestClient = Socket<IServerToClientEvents, IClientToServerEvents>;
+type TTestClient = Socket<IServerToClientEvents, IClientToServerEvents>;
 
 const eventTimeoutMs = 10_000;
 
@@ -60,14 +59,14 @@ type TAppEvent = keyof IServerToClientEvents;
  * checked against `TAppEvent`; the payload type is asserted by the caller via `T`.
  */
 type TListener = (payload: unknown) => void;
-const rawEmitter = (socket: TestClient) =>
+const rawEmitter = (socket: TTestClient) =>
   socket as unknown as {
     on: (event: string, listener: TListener) => void;
     off: (event: string, listener: TListener) => void;
   };
 
 function waitForEvent<T>(
-  socket: TestClient,
+  socket: TTestClient,
   event: TAppEvent,
   predicate: (payload: T) => boolean = () => true,
 ): Promise<T> {
@@ -92,7 +91,7 @@ function waitForEvent<T>(
 }
 
 const waitForGameState = (
-  socket: TestClient,
+  socket: TTestClient,
   predicate: (state: TGameState) => boolean,
 ) => waitForEvent(socket, "game_updated", predicate);
 
@@ -100,7 +99,7 @@ const waitForGameState = (
  * `connect` is a reserved engine.io event, not a member of
  * `IServerToClientEvents`, so it is awaited here with its own literal overload.
  */
-function waitForConnect(socket: TestClient): Promise<void> {
+function waitForConnect(socket: TTestClient): Promise<void> {
   if (socket.connected) return Promise.resolve();
   return new Promise((resolve, reject) => {
     socket.once("connect", () => resolve());
@@ -115,7 +114,7 @@ function waitForConnect(socket: TestClient): Promise<void> {
  */
 const ACK_TIMEOUT_MS = 5_000;
 
-const attack = (socket: TestClient, target: { x: number; y: number }) =>
+const attack = (socket: TTestClient, target: { x: number; y: number }) =>
   socket.timeout(ACK_TIMEOUT_MS).emitWithAck("attack_coordinate", target);
 
 const createFleet = (): (TShip & {
@@ -147,7 +146,7 @@ async function connectToLobby(
   clientId: string,
   seed: number,
   url: string,
-): Promise<TestClient> {
+): Promise<TTestClient> {
   const token = signSession(
     { playerId: clientId, seed },
     TEST_SESSION_SECRET,
@@ -161,7 +160,7 @@ async function connectToLobby(
     // the listeners below are attached - `session_created` / `open_games` would
     // be missed and the test would sit until the timeout. Connect explicitly.
     autoConnect: false,
-  }) as unknown as TestClient;
+  }) as unknown as TTestClient;
   const connected = waitForConnect(socket);
   const sessionCreated = waitForEvent(socket, "session_created");
   const lobbyUpdate = waitForEvent(socket, "open_games");
@@ -177,8 +176,8 @@ async function connectToLobby(
 }
 
 async function finishGameWithFleetAttacks(
-  owner: TestClient,
-  opponent: TestClient,
+  owner: TTestClient,
+  opponent: TTestClient,
   finishedState: Promise<TGameState>,
 ): Promise<TGameState> {
   for (const [index, target] of fleetCells.entries()) {
@@ -195,7 +194,7 @@ async function finishGameWithFleetAttacks(
 
 describe("main Socket.IO E2E", () => {
   let closeServer: (() => Promise<void>) | undefined;
-  let clients: TestClient[] = [];
+  let clients: TTestClient[] = [];
 
   /** Boots one isolated game server per test and returns its base URL. */
   const startServer = async (): Promise<string> => {

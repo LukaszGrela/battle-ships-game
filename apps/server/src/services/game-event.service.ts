@@ -1,4 +1,4 @@
-import type { TGameEventRecord, TGameEventType } from "@repo/types";
+import type { IGameEventRecord, TGameEventType } from "@repo/types";
 
 export type { TGameEventType };
 
@@ -6,7 +6,7 @@ export type { TGameEventType };
  * The snapshot of one event. The shape is shared with the client, so the
  * server and the browser can never drift apart.
  */
-export type IGameEventSnapshot = TGameEventRecord;
+export type TGameEventSnapshot = IGameEventRecord;
 
 export interface IGameEventInput {
   gameId: string;
@@ -20,14 +20,15 @@ export interface IGameEventInput {
 }
 
 export type TGameEventSink = (
-  events: readonly IGameEventSnapshot[],
+  events: readonly TGameEventSnapshot[],
 ) => Promise<void>;
 
 export class GameEventService {
-  readonly #events = new Map<string, IGameEventSnapshot[]>();
+  readonly #events = new Map<string, TGameEventSnapshot[]>();
   readonly #sequences = new Map<string, number>();
+  readonly #closedGames = new Map<string, number>();
   readonly #sinks = new Set<TGameEventSink>();
-  readonly #pending: IGameEventSnapshot[] = [];
+  readonly #pending: TGameEventSnapshot[] = [];
   #chain: Promise<void> = Promise.resolve();
   #drainScheduled = false;
 
@@ -51,11 +52,11 @@ export class GameEventService {
     }
   }
 
-  record(input: IGameEventInput): IGameEventSnapshot {
+  record(input: IGameEventInput): TGameEventSnapshot {
     const key = `${input.gameId}:${input.battleIndex}`;
     const sequence = this.#sequences.get(key) ?? 0;
     this.#sequences.set(key, sequence + 1);
-    const event: IGameEventSnapshot = {
+    const event: TGameEventSnapshot = {
       id: `${key}:${sequence}`,
       gameId: input.gameId,
       battleIndex: input.battleIndex,
@@ -103,7 +104,7 @@ export class GameEventService {
     });
   }
 
-  list(gameId?: string): IGameEventSnapshot[] {
+  list(gameId?: string): TGameEventSnapshot[] {
     if (!gameId) {
       return [...this.#events.values()].flat();
     }
@@ -114,7 +115,46 @@ export class GameEventService {
     const events = this.#events.get(gameId);
     if (!events) return 0;
     this.#events.delete(gameId);
+    this.#closedGames.delete(gameId);
     return events.length;
+  }
+
+  /**
+   * Marks a game as closed without dropping its events.
+   *
+   * The replay of a finished battle has to stay readable after the room is
+   * gone: the entry in the history outlives the room, and a player who comes
+   * back from a bot game must still see the log of that battle. The events are
+   * dropped later - by `pruneClosed` after the grace period or by `prune` when
+   * the retention window passes.
+   */
+  closeGame(gameId: string, now: Date = new Date()): number {
+    const events = this.#events.get(gameId);
+    if (!events) return 0;
+    this.#closedGames.set(gameId, now.getTime());
+    return events.length;
+  }
+
+  /**
+   * Drops the events of the games that were closed longer than the grace
+   * period. The events of a game that is still open are never dropped here.
+   */
+  pruneClosed(graceMs: number, now: Date = new Date()): number {
+    if (!Number.isFinite(graceMs) || graceMs <= 0) return 0;
+    const cutoff = now.getTime() - graceMs;
+    let removed = 0;
+
+    for (const [gameId, closedAt] of this.#closedGames) {
+      if (closedAt > cutoff) continue;
+      removed += this.pruneGame(gameId);
+    }
+
+    return removed;
+  }
+
+  /** The games that were closed, with the time of the close. */
+  get closedGameCount(): number {
+    return this.#closedGames.size;
   }
 
   prune(maxAgeMs: number, now: Date = new Date()): number {
@@ -144,9 +184,10 @@ export class GameEventService {
     return total;
   }
 
-  restore(events: readonly IGameEventSnapshot[]): void {
+  restore(events: readonly TGameEventSnapshot[]): void {
     this.#events.clear();
     this.#sequences.clear();
+    this.#closedGames.clear();
     for (const event of events) {
       const events = this.#events.get(event.gameId) ?? [];
       events.push(event);
@@ -162,6 +203,7 @@ export class GameEventService {
   clear(): void {
     this.#events.clear();
     this.#sequences.clear();
+    this.#closedGames.clear();
   }
 }
 

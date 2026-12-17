@@ -65,7 +65,10 @@ export const closeGameRoom = (
     storeGameId(playerId, undefined);
   }
 
-  GameEventServiceSingleton.getInstance().pruneGame(roomId);
+  // The replay of the finished battle has to stay readable after the room is
+  // gone, so the log is only marked as closed. The housekeeping drops it after
+  // the grace period (`CLOSED_GAME_EVENT_GRACE_MINUTES`).
+  GameEventServiceSingleton.getInstance().closeGame(roomId);
 
   io.emit("open_games", registry.getOpenGames());
   emitStats(io);

@@ -1,7 +1,7 @@
 import type {
-  TGameEventRecord,
+  IGameEventRecord,
   TGameEventType,
-  TGameHistoryEntry,
+  IGameHistoryEntry,
   TPlayerStats,
 } from "@repo/types";
 import {
@@ -16,7 +16,7 @@ import {
   getGameEventsRetentionMs,
   getSessionRetentionMs,
 } from "../../../config/housekeeping";
-import type { IGameEventSnapshot } from "../../game-event.service";
+import type { TGameEventSnapshot } from "../../game-event.service";
 import type { IBattleQuery, IEventQuery } from "../../game-repository";
 import type {
   IBotStateRecord,
@@ -34,7 +34,7 @@ import {
   roomDocumentSchema,
   roomNameDocumentSchema,
 } from "./schemas";
-import type { IPlayerStatsDocument } from "./schemas";
+import type { TPlayerStatsDocument } from "./schemas";
 
 const COLLECTION_NAMES = {
   rooms: "game_rooms",
@@ -52,7 +52,7 @@ const CLOSED_GAME_EVENT_GRACE_MS = 60 * 60 * 1000;
  * The documents of the history collections use a string identifier, so the
  * collection has to be typed - the driver assumes an `ObjectId` otherwise.
  */
-type IStringIdDocument = Document & { _id: string };
+type TStringIdDocument = Document & { _id: string };
 const DEFAULT_BATTLE_LIMIT = 20;
 const DEFAULT_EVENT_LIMIT = 500;
 
@@ -280,14 +280,14 @@ export class MongoStateStore {
     };
   }
 
-  async appendEvents(events: readonly IGameEventSnapshot[]): Promise<void> {
+  async appendEvents(events: readonly TGameEventSnapshot[]): Promise<void> {
     if (events.length === 0) return;
     await this.connect();
     const documents = events.map((event) => this.#toEventDocument(event));
     await this.#upsertEventDocuments(documents);
   }
 
-  #toEventDocument(event: IGameEventSnapshot): Document {
+  #toEventDocument(event: TGameEventSnapshot): Document {
     return gameEventDocumentSchema.parse({
       _id: event.id,
       gameId: event.gameId,
@@ -439,7 +439,7 @@ export class MongoStateStore {
   async readPlayerStats(playerId: string): Promise<TPlayerStats | null> {
     await this.connect();
     const document = await this.#db
-      .collection<IPlayerStatsDocument>(COLLECTION_NAMES.players)
+      .collection<TPlayerStatsDocument>(COLLECTION_NAMES.players)
       .findOne({ _id: playerId });
     if (!document) return null;
     const parsed = playerDocumentSchema.safeParse(document);
@@ -450,7 +450,7 @@ export class MongoStateStore {
   async readLeaderboard(limit = 10): Promise<TPlayerStats[]> {
     await this.connect();
     const documents = await this.#db
-      .collection<IPlayerStatsDocument>(COLLECTION_NAMES.players)
+      .collection<TPlayerStatsDocument>(COLLECTION_NAMES.players)
       .aggregate([
         { $match: { "stats.gamesPlayed": { $gt: 0 } } },
         { $sort: { "stats.wins": -1, "stats.gamesPlayed": -1 } },
@@ -465,20 +465,20 @@ export class MongoStateStore {
     return stats;
   }
 
-  async readBattles(query: IBattleQuery = {}): Promise<TGameHistoryEntry[]> {
+  async readBattles(query: IBattleQuery = {}): Promise<IGameHistoryEntry[]> {
     await this.connect();
-    const filter: Filter<IStringIdDocument> = {};
+    const filter: Filter<TStringIdDocument> = {};
     if (query.roomId) filter.roomId = query.roomId;
     if (query.playerId) filter["players.id"] = query.playerId;
 
     const documents = await this.#db
-      .collection<IStringIdDocument>(COLLECTION_NAMES.stats)
+      .collection<TStringIdDocument>(COLLECTION_NAMES.stats)
       .find(filter)
       .sort({ finishedAt: -1 })
       .limit(Math.max(0, query.limit ?? DEFAULT_BATTLE_LIMIT))
       .toArray();
 
-    const entries: TGameHistoryEntry[] = [];
+    const entries: IGameHistoryEntry[] = [];
     for (const document of documents) {
       const parsed = gameStatsDocumentSchema.safeParse(document);
       if (!parsed.success) continue;
@@ -488,10 +488,10 @@ export class MongoStateStore {
     return entries;
   }
 
-  async readBattle(id: string): Promise<TGameHistoryEntry | null> {
+  async readBattle(id: string): Promise<IGameHistoryEntry | null> {
     await this.connect();
     const document = await this.#db
-      .collection<IStringIdDocument>(COLLECTION_NAMES.stats)
+      .collection<TStringIdDocument>(COLLECTION_NAMES.stats)
       .findOne({ _id: id });
     if (!document) return null;
     const parsed = gameStatsDocumentSchema.safeParse(document);
@@ -500,13 +500,13 @@ export class MongoStateStore {
     return this.#toHistoryEntry(parsed.data);
   }
 
-  async readEvents(query: IEventQuery = {}): Promise<TGameEventRecord[]> {
+  async readEvents(query: IEventQuery = {}): Promise<IGameEventRecord[]> {
     await this.connect();
-    const filter: Filter<IStringIdDocument> = {};
+    const filter: Filter<TStringIdDocument> = {};
     if (query.gameId) filter.gameId = query.gameId;
     if (query.playerId) filter.playerId = query.playerId;
 
-    const collection = this.#db.collection<IStringIdDocument>(
+    const collection = this.#db.collection<TStringIdDocument>(
       COLLECTION_NAMES.events,
     );
     const cursor =
@@ -520,7 +520,7 @@ export class MongoStateStore {
       .limit(Math.max(0, query.limit ?? DEFAULT_EVENT_LIMIT))
       .toArray();
 
-    const events: TGameEventRecord[] = [];
+    const events: IGameEventRecord[] = [];
     for (const document of documents) {
       const parsed = gameEventDocumentSchema.safeParse(document);
       if (!parsed.success) continue;
@@ -558,7 +558,7 @@ export class MongoStateStore {
       botLevel?: "easy" | "medium" | "hard";
       result: "win" | "lost";
     }[];
-  }): TGameHistoryEntry {
+  }): IGameHistoryEntry {
     return {
       id: document._id,
       roomId: document.roomId,
@@ -587,7 +587,7 @@ export class MongoStateStore {
     result?: string | null;
     occurredAt: string;
     metadata: Record<string, unknown>;
-  }): TGameEventRecord {
+  }): IGameEventRecord {
     return {
       id: event._id,
       gameId: event.gameId,
@@ -834,6 +834,6 @@ export class MongoStateStore {
 }
 
 export { COLLECTION_NAMES };
-export type MongoCollectionName =
+export type TTMongoCollectionName =
   (typeof COLLECTION_NAMES)[keyof typeof COLLECTION_NAMES];
-export type MongoCollection = Collection<Document>;
+export type TMongoCollection = Collection<Document>;

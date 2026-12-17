@@ -50,7 +50,7 @@ const meta = {
 } satisfies Meta<typeof ServerRestartScreen>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
 const renderPort = (notice?: IServerRestartNotice, elapsedMs = 0) =>
   function Render() {
@@ -63,7 +63,7 @@ const renderPort = (notice?: IServerRestartNotice, elapsedMs = 0) =>
     );
   };
 
-export const RestartCounting: Story = {
+export const RestartCounting: TStory = {
   name: "Restart — countdown",
   render: renderPort({ reason: "restart", graceMs: 10_000 }, 1_500),
   play: async ({ canvas }) => {
@@ -76,7 +76,7 @@ export const RestartCounting: Story = {
   },
 };
 
-export const RestartWaiting: Story = {
+export const RestartWaiting: TStory = {
   name: "Restart — waiting for the port",
   render: renderPort({ reason: "restart", graceMs: 10_000 }, 12_000),
   play: async ({ canvas }) => {
@@ -90,7 +90,7 @@ export const RestartWaiting: Story = {
   },
 };
 
-export const ShutdownCounting: Story = {
+export const ShutdownCounting: TStory = {
   name: "Shutdown — countdown",
   render: renderPort({ reason: "shutdown", graceMs: 3_000 }, 500),
   play: async ({ canvas }) => {
@@ -102,7 +102,7 @@ export const ShutdownCounting: Story = {
   },
 };
 
-export const ShutdownWaiting: Story = {
+export const ShutdownWaiting: TStory = {
   name: "Shutdown — waiting for the port",
   render: renderPort({ reason: "shutdown", graceMs: 3_000 }, 6_000),
   play: async ({ canvas }) => {
@@ -114,7 +114,7 @@ export const ShutdownWaiting: Story = {
  * Nothing announced (a plain disconnect landed here by mistake): the screen
  * falls back to the restart copy with no countdown left, i.e. the waiting state.
  */
-export const NoNoticeFallback: Story = {
+export const NoNoticeFallback: TStory = {
   name: "No notice — fallback copy",
   render: renderPort(undefined, 0),
   play: async ({ canvas }) => {

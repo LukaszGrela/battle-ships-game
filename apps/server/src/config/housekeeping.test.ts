@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  getClosedGameEventGraceMs,
   getGameEventsRetentionMs,
   getHousekeepingIntervalMs,
   getSessionRetentionMs,
 } from "./housekeeping";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
 describe("housekeeping config", () => {
   it("falls back to the defaults when the environment is empty", () => {
     expect(getHousekeepingIntervalMs({})).toBe(15 * 60 * 1000);
     expect(getGameEventsRetentionMs({})).toBe(30 * DAY_MS);
     expect(getSessionRetentionMs({})).toBe(1 * DAY_MS);
+    expect(getClosedGameEventGraceMs({})).toBe(60 * MINUTE_MS);
   });
 
   it("reads the overrides from the environment", () => {
@@ -24,6 +27,21 @@ describe("housekeeping config", () => {
     expect(getSessionRetentionMs({ SESSION_RETENTION_DAYS: "3" })).toBe(
       3 * DAY_MS,
     );
+    expect(
+      getClosedGameEventGraceMs({ CLOSED_GAME_EVENT_GRACE_MINUTES: "15" }),
+    ).toBe(15 * MINUTE_MS);
+  });
+
+  it("ignores a malformed grace period", () => {
+    expect(
+      getClosedGameEventGraceMs({ CLOSED_GAME_EVENT_GRACE_MINUTES: "abc" }),
+    ).toBe(60 * MINUTE_MS);
+    expect(
+      getClosedGameEventGraceMs({ CLOSED_GAME_EVENT_GRACE_MINUTES: "0" }),
+    ).toBe(60 * MINUTE_MS);
+    expect(
+      getClosedGameEventGraceMs({ CLOSED_GAME_EVENT_GRACE_MINUTES: "-5" }),
+    ).toBe(60 * MINUTE_MS);
   });
 
   it("ignores malformed, empty and non-positive values", () => {

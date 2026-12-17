@@ -8,6 +8,9 @@
     "./react-internal": "./react-internal.js",
     "./node": "./node.js"
   },
+  "devDependencies": {
+    "eslint": "^10.9.1"
+  },
   "dependencies": {
     "@eslint/js": "^10.0.1",
     "eslint-config-prettier": "^10.1.8",

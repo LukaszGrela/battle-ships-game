@@ -28,9 +28,9 @@ const meta = {
 } satisfies Meta<typeof ConfirmRematchModal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Challenge: Story = {
+export const Challenge: TStory = {
   render: (props) => {
     const { isOpen, open, close } = useDisclosure(false);
 
@@ -55,7 +55,7 @@ export const Challenge: Story = {
   },
 };
 
-export const UnknownChallenger: Story = {
+export const UnknownChallenger: TStory = {
   args: {
     request: undefined,
   },

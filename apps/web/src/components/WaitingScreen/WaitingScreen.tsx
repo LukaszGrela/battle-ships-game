@@ -7,7 +7,7 @@ import { classNames } from "../../utils/classNames";
 import { DotLoader } from "../DotLoader";
 import { Waves } from "../Waves";
 
-interface WaitingScreenProps {
+interface IWaitingScreenProps {
   className?: string;
   player: IPlayer;
   onOpponentFound?: (
@@ -44,7 +44,7 @@ export function WaitingScreen({
   onOpponentFound,
   className,
   children,
-}: WaitingScreenProps) {
+}: IWaitingScreenProps) {
   const bellSound = useRef<HTMLAudioElement | null>(null);
 
   const random = useMemo(() => seedRandom(player.seed), [player.seed]);

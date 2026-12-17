@@ -9,11 +9,11 @@ const meta = {
 } satisfies Meta<typeof DotLoader>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: TStory = {};
 
-export const WithLabel: Story = {
+export const WithLabel: TStory = {
   args: { label: "Finding opponent..." },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent(

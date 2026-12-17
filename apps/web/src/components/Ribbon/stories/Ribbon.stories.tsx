@@ -13,11 +13,11 @@ const meta = {
 } satisfies Meta<typeof Ribbon>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: TStory = {};
 
-export const WithFoldChildren: Story = {
+export const WithFoldChildren: TStory = {
   args: {
     children: "Player",
     ribbonFoldLeftChildren: (
@@ -33,7 +33,7 @@ export const WithFoldChildren: Story = {
   },
 };
 
-export const RibbonConfiguratorStory: Story = {
+export const RibbonConfiguratorStory: TStory = {
   decorators: [
     (Story, context) => {
       const isDocs = context.viewMode === "docs";

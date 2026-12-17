@@ -10,11 +10,11 @@ import { ProbabilityBrain } from "./ProbabilityBrain";
 import { WarRoom } from "../services/WarRoom";
 import { createId } from "../utils/createId";
 
-export interface TBotsConfig extends IBotOptions {
+export interface IBotsConfig extends IBotOptions {
   difficulty: TBotDifficulty;
 }
 
-export const DEFAULT_BOTS_CONFIG: TBotsConfig = {
+export const DEFAULT_BOTS_CONFIG: IBotsConfig = {
   difficulty: "hard",
   minDelayMs: 700,
   maxDelayMs: 1500,
@@ -79,7 +79,7 @@ export class BotRunner {
 
   constructor(
     private readonly getRoom: (roomId: string) => WarRoom | undefined,
-    private readonly config: TBotsConfig = DEFAULT_BOTS_CONFIG,
+    private readonly config: IBotsConfig = DEFAULT_BOTS_CONFIG,
     private readonly hooks: IBotRunnerHooks = {},
   ) {}
 

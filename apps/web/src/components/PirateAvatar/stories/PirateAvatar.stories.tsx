@@ -25,17 +25,17 @@ const meta = {
 } satisfies Meta<typeof PirateAvatar>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: TStory = {};
 
-export const Bot: Story = {
+export const Bot: TStory = {
   args: {
     isBot: true,
   },
 };
 
-export const CustomSize: Story = {
+export const CustomSize: TStory = {
   decorators: [
     (Story) => (
       <div style={{ "--avatar-size": "128px" } as CSSProperties}>
@@ -45,7 +45,7 @@ export const CustomSize: Story = {
   ],
 };
 
-export const GalleryHuman: Story = {
+export const GalleryHuman: TStory = {
   parameters: {
     controls: { disable: true },
   },
@@ -66,7 +66,7 @@ export const GalleryHuman: Story = {
     </div>
   ),
 };
-export const GalleryBot: Story = {
+export const GalleryBot: TStory = {
   parameters: {
     controls: { disable: true },
   },

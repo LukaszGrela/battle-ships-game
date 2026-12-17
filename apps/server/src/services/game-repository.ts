@@ -1,4 +1,4 @@
-import type { TGameEventRecord, TGameHistoryEntry } from "@repo/types";
+import type { IGameEventRecord, IGameHistoryEntry } from "@repo/types";
 
 /** Filters of the battle history query. */
 export interface IBattleQuery {
@@ -22,13 +22,13 @@ export interface IEventQuery {
  */
 export interface IGameRepository {
   /** Finished battles, newest first. */
-  listBattles(query?: IBattleQuery): Promise<TGameHistoryEntry[]>;
+  listBattles(query?: IBattleQuery): Promise<IGameHistoryEntry[]>;
   /** One finished battle by its identifier (`${roomId}#${battleIndex}`). */
-  getBattle(id: string): Promise<TGameHistoryEntry | null>;
+  getBattle(id: string): Promise<IGameHistoryEntry | null>;
   /** Entries of the event log, optionally limited to one game or player. */
-  listEvents(query?: IEventQuery): Promise<TGameEventRecord[]>;
+  listEvents(query?: IEventQuery): Promise<IGameEventRecord[]>;
   /** The ordered log of one battle, ready to be replayed. */
-  replayGame(gameId: string): Promise<TGameEventRecord[]>;
+  replayGame(gameId: string): Promise<IGameEventRecord[]>;
 }
 
 /**
@@ -37,7 +37,7 @@ export interface IGameRepository {
  * the domain types.
  */
 export interface IGameHistoryStore {
-  readBattles(query?: IBattleQuery): Promise<TGameHistoryEntry[]>;
-  readBattle(id: string): Promise<TGameHistoryEntry | null>;
-  readEvents(query?: IEventQuery): Promise<TGameEventRecord[]>;
+  readBattles(query?: IBattleQuery): Promise<IGameHistoryEntry[]>;
+  readBattle(id: string): Promise<IGameHistoryEntry | null>;
+  readEvents(query?: IEventQuery): Promise<IGameEventRecord[]>;
 }

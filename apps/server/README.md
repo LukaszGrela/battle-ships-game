@@ -23,6 +23,7 @@ MONGO_URI=mongodb://127.0.0.1:27017
 MONGO_DB_NAME=battle_ships_game
 HOUSEKEEPING_INTERVAL_MS=900000
 GAME_EVENTS_RETENTION_DAYS=30
+CLOSED_GAME_EVENT_GRACE_MINUTES=60
 SESSION_RETENTION_DAYS=1
 ```
 
@@ -35,6 +36,7 @@ SESSION_RETENTION_DAYS=1
 - `MONGO_SERVER_SELECTION_TIMEOUT_MS` — optional server selection timeout, defaults to `5000`
 - `HOUSEKEEPING_INTERVAL_MS` — optional interval of the housekeeping pass, defaults to `900000` (15 min)
 - `GAME_EVENTS_RETENTION_DAYS` — optional retention of the game event log, defaults to `30` days
+- `CLOSED_GAME_EVENT_GRACE_MINUTES` — optional time the log of a closed room stays readable, defaults to `60` minutes
 - `SESSION_RETENTION_DAYS` — optional retention of the client sessions, defaults to `1` day
 
 The server also exposes a lightweight health endpoint:
@@ -147,9 +149,15 @@ The socket event `get_leaderboard` answers with the ranking of the server: the t
 
 The memory is always read as well, because the battles of the current process are only written to the database with the next snapshot. A failing database read is logged (`[game-repository] battle history read failed`) and the other source is used, so the history never breaks the lobby.
 
-The socket event `get_game_history` answers with the finished battles, newest first, at most `GAME_HISTORY_LIMIT` (20) entries: `TGameHistoryEntry` (`id`, `roomId`, `roomName`, `battleIndex`, `finishedAt`, `byForfeit` and the result of every player). The socket event `get_game_replay` answers with the ordered event log of one battle (`TGameEventRecord`), addressed by the room id or by the battle id (`<roomId>#<battleIndex>`). The battle id narrows the log down to that battle, the room id returns the whole log of the room.
+The socket event `get_game_history` answers with the finished battles, newest first, at most `GAME_HISTORY_LIMIT` (20) entries: `IGameHistoryEntry` (`id`, `roomId`, `roomName`, `battleIndex`, `finishedAt`, `byForfeit` and the result of every player). The socket event `get_game_replay` answers with the ordered event log of one battle (`IGameEventRecord`), addressed by the room id or by the battle id (`<roomId>#<battleIndex>`). The battle id narrows the log down to that battle, the room id returns the whole log of the room.
 
-The event log is pruned (`GAME_EVENTS_RETENTION_DAYS`, and `pruneGame` when a room is torn down), so the replay of an old battle can be empty while its history entry is still listed.
+The event log is pruned (`GAME_EVENTS_RETENTION_DAYS`), and the log of a room that was torn down is dropped after a grace period (`CLOSED_GAME_EVENT_GRACE_MINUTES`), so the replay of an old battle can be empty while its history entry is still listed.
+
+The log records `ships_placed`, `attack` (only the shots that really reached the board), `ship_sunk` (with the id of the sunk ship in `metadata.shipId`), `forfeit`, `game_finished` (the winner in `playerId`, `metadata.byForfeit` marks a forfeit) and the rematch requests. A bot game is logged exactly like a human game, because the bot places the ships and shoots through the same `WarRoom`, so its replay works as well.
+
+Without a database the log lives in the memory of the process (`GameEventService`): the replay of a finished battle works as long as the room has not been torn down, and the file state persistence keeps the log across a restart of the server. With Mongo the log is appended to `game_events` and survives the restart of the server.
+
+Tearing a room down does not delete its log right away: the room is marked as closed and the log stays readable for the grace period (`CLOSED_GAME_EVENT_GRACE_MINUTES`, 60 minutes by default), so a player who comes back to the lobby can still replay the battle - also the battle against a bot, which ends with the room being closed immediately. The housekeeping drops the log of the closed room afterwards. Mongo works the same way (`CLOSED_GAME_EVENT_GRACE_MS`).
 
 ### Housekeeping
 

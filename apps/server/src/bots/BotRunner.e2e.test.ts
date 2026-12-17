@@ -2,18 +2,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EGamePhase,
   TGameState,
+  type IClientToServerEvents,
   type IPlayer,
+  type IServerToClientEvents,
   type TCellStatusShipId,
   type TCoordinate,
   type TShip,
 } from "@repo/types";
+import type { Server } from "socket.io";
 import { WarRoom } from "../services/WarRoom";
+import GameEventServiceSingleton from "../services/game-event.service";
+import GameRepositoryServiceSingleton from "../services/game-repository.service.impl";
+import { closeGameRoom } from "../utils/roomLifecycle";
 import {
   BOT_ID_PREFIX,
   BotRunner,
   DEFAULT_BOTS_CONFIG,
   isBotPlayerId,
 } from "./BotRunner";
+
+const ioStub = {
+  emit: () => true,
+} as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
 
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
@@ -90,8 +100,7 @@ const setup = (
   const attackSpy = vi.spyOn(room, "attack");
 
   let broadcastEnabled = broadcast;
-  let runner!: BotRunner;
-  runner = new BotRunner(
+  const runner = new BotRunner(
     (id) => (id === room.id ? room : undefined),
     { ...DEFAULT_BOTS_CONFIG, difficulty: "hard" },
     {
@@ -322,6 +331,61 @@ describe("automatic opponent – end to end", () => {
       expect(new Set(harness.actions)).toEqual(new Set([roomId]));
     },
   );
+
+  it("logs the whole bot game, so the battle can be replayed", async () => {
+    const roomId = "e2e-game-log";
+    const harness = setup(roomId);
+    const botId = await startMatch(harness, roomId);
+
+    await playToFinish(harness, botId);
+
+    // The end-of-battle marker of the room (the app layer writes it after a
+    // finished battle).
+    expect(harness.room.recordBattleFinished()).toBe(true);
+
+    const events = GameEventServiceSingleton.getInstance().list(roomId);
+
+    // Both fleets are in the log.
+    const placed = events.filter((event) => event.type === "ships_placed");
+    expect(placed.map((event) => event.playerId).sort()).toEqual(
+      [HUMAN_ID, botId].sort(),
+    );
+
+    // The shots of both sides are in the log, in order.
+    const attacks = events.filter((event) => event.type === "attack");
+    expect(attacks.some((event) => event.playerId === HUMAN_ID)).toBe(true);
+    expect(attacks.some((event) => event.playerId === botId)).toBe(true);
+    expect(attacks.map((event) => event.sequence)).toEqual(
+      [...attacks.map((event) => event.sequence)].sort((a, b) => a - b),
+    );
+
+    // A sunk ship is a separate event with the id of the ship.
+    const sunk = events.filter((event) => event.type === "ship_sunk");
+    expect(sunk.length).toBeGreaterThan(0);
+    for (const event of sunk) {
+      expect(event.metadata.shipId).toBeTypeOf("number");
+      expect(event.target).toBeDefined();
+    }
+
+    // The log ends with the end of the battle.
+    const finished = events.filter((event) => event.type === "game_finished");
+    expect(finished).toHaveLength(1);
+    expect([HUMAN_ID, botId]).toContain(finished[0]!.playerId);
+    expect(finished[0]!.opponentId).toBe(
+      finished[0]!.playerId === HUMAN_ID ? botId : HUMAN_ID,
+    );
+
+    // A bot game ends with the room being torn down, and the replay has to
+    // survive it.
+    closeGameRoom(ioStub, roomId, "leave/finished");
+
+    const replay = await GameRepositoryServiceSingleton.getInstance().replayGame(
+      `${roomId}#0`,
+    );
+    expect(replay.length).toBe(events.length);
+    expect(replay.some((event) => event.type === "game_finished")).toBe(true);
+    expect(replay.some((event) => event.playerId === botId)).toBe(true);
+  });
 
   it("handles a rematch and re-places its fleet without human help", async () => {
     const roomId = "e2e-rematch";

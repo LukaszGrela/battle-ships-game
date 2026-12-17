@@ -1,14 +1,14 @@
-import { TGameEventRecord, TGameHistoryEntry } from "@repo/types";
+import { IGameEventRecord, IGameHistoryEntry } from "@repo/types";
 import { create } from "zustand";
 import { useEffect } from "react";
 import { socket } from "../socket";
 
 type TGameHistoryStore = {
-  history: TGameHistoryEntry[];
-  replay: TGameEventRecord[];
+  history: IGameHistoryEntry[];
+  replay: IGameEventRecord[];
   selectedGameId: string | null;
-  setHistory: (history: TGameHistoryEntry[]) => void;
-  setReplay: (gameId: string | null, replay: TGameEventRecord[]) => void;
+  setHistory: (history: IGameHistoryEntry[]) => void;
+  setReplay: (gameId: string | null, replay: IGameEventRecord[]) => void;
 };
 
 export const useGameHistoryStore = create<TGameHistoryStore>((set) => ({

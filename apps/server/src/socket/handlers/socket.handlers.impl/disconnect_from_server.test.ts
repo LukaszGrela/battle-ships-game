@@ -4,7 +4,7 @@ import ActiveGameRegistrySingleton from "../../../services/active-game-registry"
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
 import { factoryGetDisconnectFromServerHandler } from "./disconnect_from_server";
-import { createIo, createSocket } from "./__tests/utils";
+import { createIo, createSocket, currentGameOf } from "./__tests/utils";
 
 const activeGames = ActiveGameRegistrySingleton.getInstance();
 const sessionService = ClientSessionServiceSingleton.getInstance();
@@ -30,7 +30,7 @@ const createPlayingRoom = (id: string) => {
   activeGames.addRoom(id, room);
   room.addPlayer(createPlayer("opponent", "Captain Red"));
 
-  const game = (room as any).currentGame;
+  const game = currentGameOf(room);
   game.phase = EGamePhase.Playing;
   game.updatePlayer({ id: "owner", active: true, ready: true });
   game.updatePlayer({ id: "opponent", active: true, ready: true });
