@@ -55,7 +55,10 @@ describe("closeGameRoom", () => {
 
     // After the grace period the housekeeping drops it.
     expect(
-      service.pruneClosed(60 * 60 * 1000, new Date(Date.now() + 2 * 60 * 60 * 1000)),
+      service.pruneClosed(
+        60 * 60 * 1000,
+        new Date(Date.now() + 2 * 60 * 60 * 1000),
+      ),
     ).toBe(1);
     expect(service.list("room-lifecycle-3")).toHaveLength(0);
   });

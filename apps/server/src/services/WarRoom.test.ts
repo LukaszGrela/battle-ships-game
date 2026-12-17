@@ -534,9 +534,8 @@ describe("WarRoom", () => {
       // Not the player's turn: the shot is rejected before the board.
       expect(room.attack("opponent", { x: 0, y: 0 })).toBeLessThan(0);
 
-      const events = GameEventServiceSingleton.getInstance().list(
-        "room-illegal-shot",
-      );
+      const events =
+        GameEventServiceSingleton.getInstance().list("room-illegal-shot");
       expect(events.filter((event) => event.type === "attack")).toHaveLength(0);
     });
 
@@ -546,9 +545,8 @@ describe("WarRoom", () => {
 
       expect(room.recordBattleFinished()).toBe(true);
 
-      const events = GameEventServiceSingleton.getInstance().list(
-        "room-finished-log",
-      );
+      const events =
+        GameEventServiceSingleton.getInstance().list("room-finished-log");
       const finished = events.filter((event) => event.type === "game_finished");
 
       expect(finished).toHaveLength(1);
@@ -563,9 +561,8 @@ describe("WarRoom", () => {
 
       expect(room.recordBattleFinished()).toBe(false);
 
-      const events = GameEventServiceSingleton.getInstance().list(
-        "room-running-log",
-      );
+      const events =
+        GameEventServiceSingleton.getInstance().list("room-running-log");
       expect(
         events.filter((event) => event.type === "game_finished"),
       ).toHaveLength(0);

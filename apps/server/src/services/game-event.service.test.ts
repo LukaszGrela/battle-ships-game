@@ -197,20 +197,14 @@ describe("GameEventService", () => {
 
     // Inside the grace period nothing is dropped.
     expect(
-      service.pruneClosed(
-        60 * 60 * 1000,
-        new Date("2026-12-17T10:30:00.000Z"),
-      ),
+      service.pruneClosed(60 * 60 * 1000, new Date("2026-12-17T10:30:00.000Z")),
     ).toBe(0);
     expect(service.list("room-1")).toHaveLength(1);
 
     // After the grace period the log of the closed game is gone, the log of
     // the open game stays.
     expect(
-      service.pruneClosed(
-        60 * 60 * 1000,
-        new Date("2026-12-17T11:30:00.000Z"),
-      ),
+      service.pruneClosed(60 * 60 * 1000, new Date("2026-12-17T11:30:00.000Z")),
     ).toBe(1);
     expect(service.list("room-1")).toHaveLength(0);
     expect(service.list("room-2")).toHaveLength(1);

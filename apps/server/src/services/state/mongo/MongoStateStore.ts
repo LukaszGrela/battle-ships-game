@@ -14,9 +14,11 @@ import {
 import type { IMongoConfig } from "../../../config/mongo";
 import { metrics } from "../../../observability/metrics";
 import {
-  isTransientMongoError,
-  withRetry,
-} from "../../../observability/retry";
+  DEFAULT_LEASE_TTL_MS,
+  MongoLease,
+  MongoLeaseLostError,
+} from "./MongoLease";
+import { isTransientMongoError, withRetry } from "../../../observability/retry";
 import {
   getGameEventsRetentionMs,
   getSessionRetentionMs,
@@ -61,6 +63,19 @@ type TStringIdDocument = Document & { _id: string };
 const DEFAULT_BATTLE_LIMIT = 20;
 const DEFAULT_EVENT_LIMIT = 500;
 
+export interface IMongoStateStoreOptions {
+  /**
+   * Only one instance may write to the database at a time. A platform restart
+   * runs the old and the new process side by side for a moment, and both of
+   * them would replace the same collections.
+   */
+  writeLease?: boolean;
+  /** How long the lease stays valid without a renewal. */
+  leaseTtlMs?: number;
+  /** Id of this instance, so the lease in MongoDB can be recognised. */
+  leaseOwnerId?: string;
+}
+
 export class MongoStateStore {
   readonly #client: MongoClient;
   readonly #db: Db;
@@ -71,8 +86,17 @@ export class MongoStateStore {
   readonly #retryAttempts: number;
   readonly #retryBaseDelayMs: number;
   readonly #retryMaxDelayMs: number;
+  readonly #lease: MongoLease;
+  readonly #writeLeaseEnabled: boolean;
+  readonly #leaseRenewIntervalMs: number;
+  #leaseValidUntilMs = 0;
+  /** True once this instance owned the lease at least once. */
+  #leaseAcquired = false;
 
-  constructor(private readonly config: IMongoConfig) {
+  constructor(
+    private readonly config: IMongoConfig,
+    options: IMongoStateStoreOptions = {},
+  ) {
     this.#client = new MongoClient(config.uri, {
       serverSelectionTimeoutMS: config.serverSelectionTimeoutMs,
     });
@@ -83,6 +107,78 @@ export class MongoStateStore {
     this.#retryAttempts = Math.max(1, config.retryAttempts ?? 3);
     this.#retryBaseDelayMs = config.retryBaseDelayMs ?? 100;
     this.#retryMaxDelayMs = config.retryMaxDelayMs ?? 2_000;
+    const leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
+    this.#lease = new MongoLease(this.#db, {
+      ownerId: options.leaseOwnerId,
+      ttlMs: leaseTtlMs,
+    });
+    this.#writeLeaseEnabled = options.writeLease === true;
+    this.#leaseRenewIntervalMs = Math.max(1_000, Math.floor(leaseTtlMs / 3));
+  }
+
+  /** Whether this store guards its writes with a lease. */
+  get writeLeaseEnabled(): boolean {
+    return this.#writeLeaseEnabled;
+  }
+
+  /**
+   * Takes the write lease over. It has to happen before the state is
+   * restored: a restore from a database another instance is writing to would
+   * read a half-written snapshot. `false` means that another instance is the
+   * writer right now - then this one has to wait.
+   */
+  async acquireWriteLease(): Promise<boolean> {
+    if (!this.#writeLeaseEnabled) return true;
+    await this.connect();
+    await this.#lease.ensureIndexes();
+    const acquired = await this.#lease.acquire();
+    this.#leaseValidUntilMs = acquired
+      ? Date.now() + this.#leaseRenewIntervalMs
+      : 0;
+    if (acquired) this.#leaseAcquired = true;
+    return acquired;
+  }
+
+  /**
+   * Extends the lease. `false` means that another instance owns the lease now
+   * and this one must not write anymore.
+   *
+   * An instance that is still waiting for the lease gets `true`: it does not
+   * hold the lease yet, so it cannot lose it. Only the instance that took the
+   * lease over has to leave when the renewal fails.
+   */
+  async renewWriteLease(): Promise<boolean> {
+    if (!this.#writeLeaseEnabled) return true;
+    if (!this.#leaseAcquired) return true;
+    return this.#renewLease();
+  }
+
+  async releaseWriteLease(): Promise<void> {
+    if (!this.#writeLeaseEnabled) return;
+    await this.#lease.release();
+    this.#leaseValidUntilMs = 0;
+    this.#leaseAcquired = false;
+  }
+
+  async #renewLease(): Promise<boolean> {
+    const held = await this.#lease.renew();
+    this.#leaseValidUntilMs = held
+      ? Date.now() + this.#leaseRenewIntervalMs
+      : 0;
+    if (held) this.#leaseAcquired = true;
+    return held;
+  }
+
+  /**
+   * Throws when the lease belongs to another instance. The check is cached for
+   * a fraction of the lease lifetime, so a burst of events does not turn into
+   * a burst of writes.
+   */
+  async #assertWriteLease(): Promise<void> {
+    if (!this.#writeLeaseEnabled) return;
+    if (Date.now() < this.#leaseValidUntilMs) return;
+    if (await this.#renewLease()) return;
+    throw new MongoLeaseLostError();
   }
 
   async connect(): Promise<void> {
@@ -246,6 +342,7 @@ export class MongoStateStore {
 
   async #saveSnapshot(state: IStateSnapshot): Promise<IStateSaveResult> {
     await this.connect();
+    await this.#assertWriteLease();
     const now = new Date().toISOString();
     const rooms = state.rooms.map((room) =>
       roomDocumentSchema.parse({
@@ -346,6 +443,7 @@ export class MongoStateStore {
 
   async #appendEvents(events: readonly TGameEventSnapshot[]): Promise<void> {
     await this.connect();
+    await this.#assertWriteLease();
     const documents = events.map((event) => this.#toEventDocument(event));
     await this.#upsertEventDocuments(documents);
   }

@@ -7,9 +7,13 @@ describe("observability/retry", () => {
     expect(isTransientMongoError({ name: "MongoServerSelectionError" })).toBe(
       true,
     );
-    expect(isTransientMongoError({ codeName: "NotWritablePrimary" })).toBe(true);
+    expect(isTransientMongoError({ codeName: "NotWritablePrimary" })).toBe(
+      true,
+    );
     expect(isTransientMongoError({ code: "ECONNRESET" })).toBe(true);
-    expect(isTransientMongoError({ message: "connection 15 closed" })).toBe(true);
+    expect(isTransientMongoError({ message: "connection 15 closed" })).toBe(
+      true,
+    );
   });
 
   it("does not retry a permanent failure", () => {

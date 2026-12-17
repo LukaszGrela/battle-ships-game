@@ -37,11 +37,18 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
     }
   });
 
-const { httpServer, io, ready, stateFilePath, saveState, getVersion } =
+const { httpServer, io, ready, stateFilePath, saveState, getVersion, close } =
   createGameServer({
     instrumentAdminUi: isDev(),
     logger: isDev() ? { warn: console.warn } : undefined,
     allowedOrigins: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : undefined,
+    onLeaseLost: () => {
+      console.error(
+        "[shutdown] the write lease was lost, another instance owns the state",
+      );
+      // The other instance is the writer now - this process must not serve.
+      setTimeout(() => process.exit(1), 500);
+    },
   });
 
 void ready.then((report) => {
@@ -123,9 +130,17 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   }
 
   try {
-    await httpServer.close();
+    // `close()` releases the write lease, so the next instance can take it
+    // over right away instead of waiting for the lease to expire.
+    await close();
   } catch (error) {
     console.error("[shutdown] server close failed:", error);
+  }
+
+  try {
+    await httpServer.close();
+  } catch (error) {
+    console.error("[shutdown] http server close failed:", error);
   }
 
   clearTimeout(forced);

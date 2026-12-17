@@ -21,7 +21,10 @@ const destinationPath = path.join(__dirname, "..", "dist", "package.json");
     console.log("Cleaning");
     // delete un-needed elements
     delete packageJsonSrc.devDependencies;
-    delete packageJsonSrc.scripts;
+    // EvenNode starts the app with `npm start`, so the deployed package needs
+    // a start script; the other scripts are of no use on the platform.
+    packageJsonSrc.scripts = { start: "node main.js" };
+    packageJsonSrc.main = "main.js";
     for (const dependency of Object.keys(packageJsonSrc.dependencies)) {
       if (dependency.startsWith("@repo/")) {
         delete packageJsonSrc.dependencies[dependency];

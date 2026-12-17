@@ -133,6 +133,23 @@ With MongoDB enabled the server stores the rooms, the client sessions, the bot s
 
 The event log and the sessions are cleaned up automatically: both collections carry an `expiresAt` date with a TTL index, and a housekeeping pass every `HOUSEKEEPING_INTERVAL_MS` removes the events of games that are already closed. The lifetime counters of a player are merged monotonically, so a pruned event log never lowers `shots` and `hits`.
 
+### Fault tolerance and observability
+
+| Variable                             | Default  | Meaning                                                            |
+| ------------------------------------ | -------- | ------------------------------------------------------------------ |
+| `MONGO_RETRY_ATTEMPTS`               | `3`      | Retries of a transient database error (`1` disables)               |
+| `MONGO_RETRY_BASE_DELAY_MS`          | `100`    | Delay of the first retry; it doubles with every attempt            |
+| `MONGO_RETRY_MAX_DELAY_MS`           | `2000`   | Upper bound of a single retry delay                                |
+| `METRICS_ENABLED`                    | `true`   | Whether `GET /metrics` answers                                     |
+| `STATE_ALERT_WEBHOOK_URL`            | –        | Target of the alert webhook; without it the alerts are only logged |
+| `STATE_ALERT_SAVE_FAILURE_THRESHOLD` | `3`      | Failed saves in a row that raise `state.save.failing`              |
+| `STATE_ALERT_STALE_SAVE_MS`          | `300000` | Age of the last successful save that raises `state.save.stale`     |
+| `STATE_ALERT_COOLDOWN_MS`            | `60000`  | Minimal distance between two identical alerts                      |
+
+A transient database failure (a broken connection, a server that is still electing a primary) is retried with an exponential backoff and a jitter of ±25 %; a permanent failure (a rejected document, a broken schema) is not retried at all. The server exposes the counters of the saves, the restores and the database operations on `/metrics` in the Prometheus text format, and raises three alerts about its own state: `state.save.failing`, `state.save.recovered` and `state.save.stale`.
+
+The details are in [`docs/operations.md`](./docs/operations.md).
+
 ## Server state persistence
 
 A restart (deploy, `systemctl restart`, reboot) no longer wipes battles in progress: the server writes a snapshot of its runtime state to disk and restores it during startup, before the first socket handshake is handled.
@@ -166,11 +183,13 @@ Write triggers:
 
 ### HTTP endpoints
 
-| Endpoint                    | Auth                                                        | Response                                                       |
-| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version, mongo }`  |
-| `POST /admin/state/save`    | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, savedAt, rooms, sessions, gameStats }`            |
-| `POST /admin/state/restart` | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, announced, savedAt, rooms, sessions, gameStats }` |
+| Endpoint                    | Auth                                                        | Response                                                                                                       |
+| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version, mongo }`                                                  |
+| `GET /ready`                | none                                                        | `{ status, reason, timestamp }` — `503` while restoring, after a failed restore or when MongoDB is unreachable |
+| `GET /metrics`              | none                                                        | Prometheus text format (version 0.0.4); `404` when `METRICS_ENABLED=false`                                     |
+| `POST /admin/state/save`    | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, savedAt, rooms, sessions, gameStats }`                                                            |
+| `POST /admin/state/restart` | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, announced, savedAt, rooms, sessions, gameStats }`                                                 |
 
 A missing token, a wrong token, a wrong method and an unknown path all return a bare `404` with an empty body, so the endpoint cannot be discovered by probing. A genuine save failure with a valid token returns `500`, which only the authenticated caller can see.
 
@@ -339,6 +358,13 @@ The snapshot stays on disk. A build without state support simply ignores it; res
 - build first, restart second — the outage is the restart, not the compilation;
 - do not put `STATE_DIR` inside the repository or inside `apps/server/dist`;
 - a restart loop inside the 90 s reconnect window forfeits the players anyway, because the second disconnect happens before they can come back.
+
+## Documentation
+
+- [`docs/deployment.md`](./docs/deployment.md) — production deployment with MongoDB: the environment variables, the database and its user, the collections and indexes, the systemd unit, the health probes (`/health`, `/ready`, `/metrics`) and the backup.
+- [`docs/migration.md`](./docs/migration.md) — the cutover from the file snapshot to MongoDB: what is migrated and what is not, the migration script, the cutover steps, the verification and the rollback.
+- [`docs/operations.md`](./docs/operations.md) — day-two operations: the metrics and how to read them, the Prometheus scrape configuration, the alerts of the server, the behaviour of a failing database and a troubleshooting runbook.
+- [`docs/evennode.md`](./docs/evennode.md) — deployment on EvenNode: the MongoDB of the platform (`APP_CONFIG` and the password), the environment of the app, the write lease that keeps exactly one instance the writer during a restart, and the checklist for the admin console.
 
 ## Shared contracts
 

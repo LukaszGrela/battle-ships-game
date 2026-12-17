@@ -33,7 +33,7 @@ import {
   getStateSaveToken,
   isStatePersistenceEnabled,
 } from "./config/state";
-import { getMongoConfig } from "./config/mongo";
+import { getMongoConfig, getMongoLeaseConfig } from "./config/mongo";
 import { getObservabilityConfig } from "./config/observability";
 import { metrics } from "./observability/metrics";
 import {
@@ -73,9 +73,44 @@ export interface IGameServerOptions {
   stateDir?: string | false;
   /** Overrides `STATE_SAVE_TOKEN`; without a token the admin route is not mounted. */
   saveStateToken?: string;
+  /**
+   * Called when another instance took the MongoDB write lease over. The
+   * process has to leave the stage then: the other instance owns the state.
+   */
+  onLeaseLost?: () => void;
 }
 
 const DEV_ORIGINS = ["http://localhost:3100", "http://localhost:3102"];
+
+const LEASE_WAIT_INTERVAL_MS = 2_000;
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/**
+ * Waits until this instance owns the write lease.
+ *
+ * A platform restart runs the old and the new process side by side and routes
+ * the traffic to both of them. The new instance waits until the old one is
+ * gone, so only one of them writes the state. The handshake is held in the
+ * meantime, so no player ends up on the instance without the lease.
+ */
+const waitForWriteLease = async (store: MongoStateStore): Promise<void> => {
+  let announced = false;
+
+  for (;;) {
+    if (await store.acquireWriteLease()) return;
+    if (!announced) {
+      console.warn(
+        "[mongo] another instance owns the write lease, waiting for it",
+      );
+      announced = true;
+    }
+    await sleep(LEASE_WAIT_INTERVAL_MS);
+  }
+};
 
 /** admin.socket.io is a real browser origin: it needs CORS *and* the engine check. */
 const ADMIN_ORIGIN = "https://admin.socket.io";
@@ -92,6 +127,7 @@ export function createGameServer({
   logger,
   stateDir,
   saveStateToken,
+  onLeaseLost,
 }: IGameServerOptions = {}) {
   let APP_VERSION: string = "";
 
@@ -148,13 +184,21 @@ export function createGameServer({
   security.install(io);
 
   const mongoConfig = getMongoConfig();
+  const mongoLeaseConfig = getMongoLeaseConfig();
   const stateEnabled =
     stateDir !== false &&
     (stateDir !== undefined ||
       isStatePersistenceEnabled() ||
       mongoConfig !== undefined);
-  const mongoStore = mongoConfig ? new MongoStateStore(mongoConfig) : undefined;
+  const mongoStore = mongoConfig
+    ? new MongoStateStore(mongoConfig, {
+        writeLease: mongoLeaseConfig.enabled,
+        leaseTtlMs: mongoLeaseConfig.ttlMs,
+      })
+    : undefined;
   const playerStatsService = PlayerStatsServiceSingleton.getInstance();
+  /** True while this instance owns the write lease. */
+  let leaseHeld = false;
   if (mongoStore) {
     playerStatsService.useMongo(mongoStore);
   } else {
@@ -202,6 +246,13 @@ export function createGameServer({
     }
 
     try {
+      // The lease comes before the restore: a restore from a database another
+      // instance is writing to would read a half-written snapshot.
+      if (mongoStore?.writeLeaseEnabled) {
+        await waitForWriteLease(mongoStore);
+        leaseHeld = true;
+        console.info("[mongo] write lease acquired");
+      }
       const report = await stateService.restore(io);
       console.info(
         `[state] restore: ${report.rooms.length} room(s), ${report.sessions} session(s), ${report.gameStats} result(s), ${report.bots} bot(s)`,
@@ -285,6 +336,9 @@ export function createGameServer({
       if (restoreFailed) {
         return { ready: false, reason: "restore-failed" };
       }
+      if (leaseLost) {
+        return { ready: false, reason: "lease-lost" };
+      }
       if (mongoStore) {
         const connected = await mongoStore.ping();
         if (!connected) {
@@ -327,6 +381,42 @@ export function createGameServer({
       }, AUTOSAVE_INTERVAL_MS);
       autosave.unref();
     });
+  }
+
+  /**
+   * The lease is renewed in a fixed rhythm. When it cannot be renewed, another
+   * instance took the state over - this process must stop writing and leave.
+   */
+  let leaseLost = false;
+  const handleLeaseLost = async (): Promise<void> => {
+    if (leaseLost) return;
+    leaseLost = true;
+    console.error(
+      "[mongo] write lease lost - another instance owns the state now",
+    );
+    try {
+      await announceServerRestart(io, buildRestartNoticeForReason("restart"));
+    } catch (error) {
+      console.error("[mongo] restart notice failed:", error);
+    }
+    onLeaseLost?.();
+  };
+
+  let leaseRenewal: NodeJS.Timeout | undefined;
+  if (mongoStore?.writeLeaseEnabled) {
+    leaseRenewal = setInterval(() => {
+      mongoStore
+        .renewWriteLease()
+        .then((held) => {
+          // An instance that is still waiting for the lease does not hold it,
+          // so it cannot lose it either.
+          if (leaseHeld && !held) void handleLeaseLost();
+        })
+        .catch((error) => {
+          console.error("[mongo] lease renewal failed:", error);
+        });
+    }, mongoLeaseConfig.renewIntervalMs);
+    leaseRenewal.unref();
   }
 
   const housekeeping = setInterval(() => {
@@ -387,6 +477,7 @@ export function createGameServer({
       clearInterval(reconnectSweep);
       clearInterval(housekeeping);
       if (autosave) clearInterval(autosave);
+      if (leaseRenewal) clearInterval(leaseRenewal);
       security.dispose();
 
       // Bots hold timers (unref'd, but they still mutate room state).
@@ -402,6 +493,9 @@ export function createGameServer({
       await new Promise<void>((resolve) => io.close(() => resolve()));
       await flushGameEvents();
       removeEventSink?.();
+      // The lease is given up before the connection closes, so the next
+      // instance can take it over right away.
+      await mongoStore?.releaseWriteLease();
       await mongoStore?.close();
     },
     getVersion: readVersion,

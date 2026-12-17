@@ -63,7 +63,7 @@ curl http://localhost:3101/health
 
 ## Fault tolerance and observability
 
-The server survives a database that blinks: every MongoDB operation goes through a retry with an exponential backoff and a jitter of +-25 %. Only the *transient* failures are retried (a lost connection, a server that is still electing a primary, a timeout); a rejected document or a broken schema fails right away, because retrying it would only hide the real problem.
+The server survives a database that blinks: every MongoDB operation goes through a retry with an exponential backoff and a jitter of +-25 %. Only the _transient_ failures are retried (a lost connection, a server that is still electing a primary, a timeout); a rejected document or a broken schema fails right away, because retrying it would only hide the real problem.
 
 Three endpoints describe the state of the server:
 
@@ -76,6 +76,8 @@ curl http://localhost:3101/metrics  # the metrics in the Prometheus text format
 `/ready` answers with `503` while the state is being restored or while MongoDB does not answer, so a load balancer stops sending traffic to a server that cannot serve it. `/metrics` exposes the counters, gauges and durations of the saves, the restores and the database operations, prefixed with `battleship_` (for example `battleship_state_save_total{result="success"}`).
 
 When the state cannot be written anymore, the server raises an alert instead of failing silently: `state.save.failing` (critical) after the configured number of failed saves in a row, `state.save.recovered` (info) after the next successful save, and `state.save.stale` (warning) when no save succeeded for too long. The alerts are logged and, when `STATE_ALERT_WEBHOOK_URL` is set, sent to that webhook.
+
+The longer version of this chapter lives in the repository documentation: [`docs/deployment.md`](../../docs/deployment.md) (the environment, the database, the health probes), [`docs/operations.md`](../../docs/operations.md) (the metrics, the alerts, the troubleshooting), [`docs/migration.md`](../../docs/migration.md) (the cutover from the file snapshot to MongoDB) and [`docs/evennode.md`](../../docs/evennode.md) (the deployment on EvenNode with the MongoDB of the platform and the write lease).
 
 ## Core server behavior
 

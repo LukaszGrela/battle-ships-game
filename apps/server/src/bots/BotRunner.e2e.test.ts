@@ -379,9 +379,10 @@ describe("automatic opponent – end to end", () => {
     // survive it.
     closeGameRoom(ioStub, roomId, "leave/finished");
 
-    const replay = await GameRepositoryServiceSingleton.getInstance().replayGame(
-      `${roomId}#0`,
-    );
+    const replay =
+      await GameRepositoryServiceSingleton.getInstance().replayGame(
+        `${roomId}#0`,
+      );
     expect(replay.length).toBe(events.length);
     expect(replay.some((event) => event.type === "game_finished")).toBe(true);
     expect(replay.some((event) => event.playerId === botId)).toBe(true);
