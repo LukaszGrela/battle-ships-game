@@ -140,6 +140,8 @@ The bot arrives as a regular player with `botLevel` set, so the same `game_updat
 
 The per-player block in `StatsContainer` is fed by `usePlayerStatsStore`. The hook asks the server for `get_player_stats` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TPlayerStats` (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`). The server answers with `null` when it has no record for the player yet — the container then shows zeros. The numbers come from the Mongo-backed statistics store when it is enabled and from the in-memory store otherwise.
 
+The ranking in `LeaderboardContainer` is fed by `useLeaderboardStore`. The hook asks the server for `get_leaderboard` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TPlayerStats` list. The container shows the position, the name, the number of wins and the number of games of every entry, or an empty state when nobody played a game yet.
+
 ## Application structure
 
 - `src/App.tsx`: selects the lobby, waiting, placement, game, and game-over views

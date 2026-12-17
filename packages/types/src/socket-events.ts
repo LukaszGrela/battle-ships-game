@@ -62,6 +62,13 @@ export interface IClientToServerEvents {
   get_player_stats: (callback: (stats: TPlayerStats | null) => void) => void;
 
   /**
+   * Ranking of the best players of the server. The numbers come from the
+   * database when MongoDB is enabled, otherwise from the in-memory statistics.
+   * @param callback the ranking, empty when nobody played a game yet
+   */
+  get_leaderboard: (callback: (entries: TPlayerStats[]) => void) => void;
+
+  /**
    * Adds a bot opponent to an existing open game (the "BOT" button in the
    * list of open games). The caller must be the owner of the room and the
    * room must still be in the `waiting` phase.

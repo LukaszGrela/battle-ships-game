@@ -201,7 +201,10 @@ describe("GameEventService", () => {
       },
     ]);
 
-    const removed = service.prune(30 * 24 * 60 * 60 * 1000, new Date("2026-12-17T00:00:00.000Z"));
+    const removed = service.prune(
+      30 * 24 * 60 * 60 * 1000,
+      new Date("2026-12-17T00:00:00.000Z"),
+    );
 
     expect(removed).toBe(1);
     expect(service.list("room-1")).toHaveLength(1);

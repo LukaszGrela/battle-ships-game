@@ -18,9 +18,9 @@ describe("housekeeping config", () => {
     expect(
       getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "60000" }),
     ).toBe(60_000);
-    expect(
-      getGameEventsRetentionMs({ GAME_EVENTS_RETENTION_DAYS: "7" }),
-    ).toBe(7 * DAY_MS);
+    expect(getGameEventsRetentionMs({ GAME_EVENTS_RETENTION_DAYS: "7" })).toBe(
+      7 * DAY_MS,
+    );
     expect(getSessionRetentionMs({ SESSION_RETENTION_DAYS: "3" })).toBe(
       3 * DAY_MS,
     );
@@ -36,26 +36,26 @@ describe("housekeeping config", () => {
     expect(getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "0" })).toBe(
       15 * 60 * 1000,
     );
-    expect(
-      getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "-5" }),
-    ).toBe(15 * 60 * 1000);
-    expect(
-      getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "0.5" }),
-    ).toBe(15 * 60 * 1000);
+    expect(getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "-5" })).toBe(
+      15 * 60 * 1000,
+    );
+    expect(getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: "0.5" })).toBe(
+      15 * 60 * 1000,
+    );
     expect(
       getGameEventsRetentionMs({ GAME_EVENTS_RETENTION_DAYS: "not-a-number" }),
     ).toBe(30 * DAY_MS);
-    expect(
-      getSessionRetentionMs({ SESSION_RETENTION_DAYS: "0" }),
-    ).toBe(1 * DAY_MS);
+    expect(getSessionRetentionMs({ SESSION_RETENTION_DAYS: "0" })).toBe(
+      1 * DAY_MS,
+    );
   });
 
   it("trims the value and keeps fractional days", () => {
-    expect(getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: " 900 " })).toBe(
-      900,
-    );
-    expect(getGameEventsRetentionMs({ GAME_EVENTS_RETENTION_DAYS: "0.5" })).toBe(
-      0.5 * DAY_MS,
-    );
+    expect(
+      getHousekeepingIntervalMs({ HOUSEKEEPING_INTERVAL_MS: " 900 " }),
+    ).toBe(900);
+    expect(
+      getGameEventsRetentionMs({ GAME_EVENTS_RETENTION_DAYS: "0.5" }),
+    ).toBe(0.5 * DAY_MS);
   });
 });

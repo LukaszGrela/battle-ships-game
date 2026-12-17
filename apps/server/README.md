@@ -136,6 +136,8 @@ The Mongo record wins when it is the newer one (more games played), `shots` and 
 
 The socket event `get_player_stats` answers with the statistics of the calling player (`TPlayerStats`: `playerId`, `displayName`, `gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) or `null` when the player has no record yet. The web client reads it in `usePlayerStatsStore` and renders it in the lobby `StatsContainer`.
 
+The socket event `get_leaderboard` answers with the ranking of the server: the ten best players ordered by wins and games played, as `TPlayerStats` records. Bots are never part of the ranking. The entries come from the Mongo-backed statistics store when it is enabled and from the in-memory store otherwise; the server answers with an empty list when the read fails. The web client reads the ranking in `useLeaderboardStore` and renders it in the lobby `LeaderboardContainer`.
+
 ### Housekeeping
 
 The event log is append-only, so it needs a retention policy:

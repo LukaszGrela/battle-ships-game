@@ -4,9 +4,7 @@ const DEFAULT_SESSION_RETENTION_DAYS = 1;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const parsePositiveNumber = (
-  value: string | undefined,
-): number | undefined => {
+const parsePositiveNumber = (value: string | undefined): number | undefined => {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;

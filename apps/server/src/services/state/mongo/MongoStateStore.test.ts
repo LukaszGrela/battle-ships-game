@@ -317,10 +317,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       ]),
     );
     expect(sessionIndexes.map((index) => index.name)).toEqual(
-      expect.arrayContaining([
-        "sessions_by_game",
-        "sessions_ttl_expires_at",
-      ]),
+      expect.arrayContaining(["sessions_by_game", "sessions_ttl_expires_at"]),
     );
 
     const eventTtl = eventIndexes.find(
@@ -606,7 +603,9 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     const removed = await store.pruneGameEvents();
 
     expect(removed).toBe(1);
-    await expect(events.findOne({ _id: "room-closed:0:0" })).resolves.toBeNull();
+    await expect(
+      events.findOne({ _id: "room-closed:0:0" }),
+    ).resolves.toBeNull();
     await expect(events.findOne({ _id: "room-1:0:0" })).resolves.toMatchObject({
       gameId: "room-1",
     });

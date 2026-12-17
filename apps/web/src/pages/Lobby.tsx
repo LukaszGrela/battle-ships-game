@@ -5,6 +5,7 @@ import { DisconnectButton } from "../components/DisconnectButton/DisconnectButto
 import { OpenGames } from "../components/OpenGames/OpenGames";
 import { CreateNewGame } from "../components/CreateNewGame/CreateNewGame";
 import { StatsContainer } from "../components/StatsContainer/StatsContainer";
+import { LeaderboardContainer } from "../components/LeaderboardContainer/LeaderboardContainer";
 import { useConnectionStatus } from "../store/useConnectionStatus";
 import { PlayerAvatar } from "../components/PirateAvatar/PirateAvatar";
 import { Ribbon } from "../components/Ribbon/Ribbon";
@@ -135,6 +136,7 @@ const ConnectedLobby: FC<ILobbyProps> = ({ onOpenInvite }) => {
       <div className={styles.column2}>
         <PendingInviteCard onOpenInvite={onOpenInvite} />
         <OpenGames className={styles.fullFlex} />
+        <LeaderboardContainer />
       </div>
       <StatsContainer className={styles.stats} />
     </section>
