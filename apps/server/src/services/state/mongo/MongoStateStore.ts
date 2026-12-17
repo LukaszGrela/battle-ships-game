@@ -1,3 +1,4 @@
+import type { TPlayerStats } from "@repo/types";
 import { MongoClient, type Collection, type Db, type Document } from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
 import type { IGameEventSnapshot } from "../../game-event.service";
@@ -17,6 +18,7 @@ import {
   roomDocumentSchema,
   roomNameDocumentSchema,
 } from "./schemas";
+import type { IPlayerStatsDocument } from "./schemas";
 
 const COLLECTION_NAMES = {
   rooms: "game_rooms",
@@ -135,6 +137,13 @@ export class MongoStateStore {
         },
         undefined,
       ),
+      this.#db
+        .collection(COLLECTION_NAMES.players)
+        .createIndex(
+          { "stats.wins": -1, "stats.gamesPlayed": -1 },
+          { name: "players_by_wins" },
+          undefined,
+        ),
     ]);
   }
 
@@ -342,6 +351,59 @@ export class MongoStateStore {
         this.#db.collection(name).deleteMany({}),
       ),
     );
+  }
+
+  async readPlayerStats(playerId: string): Promise<TPlayerStats | null> {
+    await this.connect();
+    const document = await this.#db
+      .collection<IPlayerStatsDocument>(COLLECTION_NAMES.players)
+      .findOne({ _id: playerId });
+    if (!document) return null;
+    const parsed = playerDocumentSchema.safeParse(document);
+    if (!parsed.success) return null;
+    return this.#toPlayerStats(parsed.data);
+  }
+
+  async readLeaderboard(limit = 10): Promise<TPlayerStats[]> {
+    await this.connect();
+    const documents = await this.#db
+      .collection<IPlayerStatsDocument>(COLLECTION_NAMES.players)
+      .aggregate([
+        { $match: { "stats.gamesPlayed": { $gt: 0 } } },
+        { $sort: { "stats.wins": -1, "stats.gamesPlayed": -1 } },
+        { $limit: Math.max(0, limit) },
+      ])
+      .toArray();
+    const stats: TPlayerStats[] = [];
+    for (const document of documents) {
+      const parsed = playerDocumentSchema.safeParse(document);
+      if (parsed.success) stats.push(this.#toPlayerStats(parsed.data));
+    }
+    return stats;
+  }
+
+  #toPlayerStats(player: {
+    _id: string;
+    displayName: string;
+    stats: {
+      gamesPlayed: number;
+      wins: number;
+      losses: number;
+      forfeits: number;
+      shots: number;
+      hits: number;
+    };
+  }): TPlayerStats {
+    return {
+      playerId: player._id,
+      displayName: player.displayName,
+      gamesPlayed: player.stats.gamesPlayed,
+      wins: player.stats.wins,
+      losses: player.stats.losses,
+      forfeits: player.stats.forfeits,
+      shots: player.stats.shots,
+      hits: player.stats.hits,
+    };
   }
 
   async #buildPlayerDocuments(now: string): Promise<Document[]> {

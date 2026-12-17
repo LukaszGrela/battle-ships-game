@@ -19,12 +19,17 @@ NODE_ENV=development
 SESSION_SECRET=replace-with-a-long-random-secret
 PORT=3101
 ALLOWED_ORIGINS=http://localhost:3100
+MONGO_URI=mongodb://127.0.0.1:27017
+MONGO_DB_NAME=battle_ships_game
 ```
 
 - `NODE_ENV` — set to `production` for deploys, set to `development` for dev work.
 - `SESSION_SECRET` — secret used to sign session tokens and validate reconnect identity
 - `PORT` — optional, defaults to `3101`
 - `ALLOWED_ORIGINS` — comma-separated list of allowed origins in production
+- `MONGO_URI` — optional; when it is set the server keeps its state and the player statistics in MongoDB, otherwise the file snapshot and the in-memory statistics store are used
+- `MONGO_DB_NAME` — optional database name, defaults to `battle_ships_game`
+- `MONGO_SERVER_SELECTION_TIMEOUT_MS` — optional server selection timeout, defaults to `5000`
 
 The server also exposes a lightweight health endpoint:
 
@@ -114,6 +119,17 @@ Service methods: `recordGame`, `hasGame`, `playedGames`, `playedGamesByForfeit`,
 
 The store is in memory, so statistics reset on server restart. Moving to a database means implementing `IGameStatsService` and keeping `GameStatsServiceSingleton`.
 
+### Player statistics
+
+Per-player lifetime numbers are served by `src/services/player-stats.service.ts` (`PlayerStatsServiceSingleton`). The service has two sources:
+
+- **MongoDB** — when `MONGO_URI` is set, the numbers are read from the `players` collection (`readPlayerStats`, `readLeaderboard`);
+- **in memory** — `src/services/game-stats.service.ts` aggregates the finished battle records per player.
+
+The Mongo record wins when it is the newer one (more games played), `shots` and `hits` are merged with `max`, and a failing Mongo read falls back to the in-memory numbers instead of breaking the request. Bots are never part of the aggregation.
+
+The socket event `get_player_stats` answers with the statistics of the calling player (`TPlayerStats`: `playerId`, `displayName`, `gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) or `null` when the player has no record yet. The web client reads it in `usePlayerStatsStore` and renders it in the lobby `StatsContainer`.
+
 ## Testing
 
 Run the server tests:
@@ -129,4 +145,4 @@ The suite includes the socket flow end-to-end (`src/main.e2e.test.ts`), the bot 
 - There is no user login flow; a player identity is assigned on first connection and stored locally in the browser.
 - The server remains the authority for room state; the client should never re-create a session during restore.
 - Production deployments should treat `SESSION_SECRET` as a real secret and keep `ALLOWED_ORIGINS` restricted to the frontend origin.
-- Statistics are held in process memory; restarting the server resets `playedGames` and per-player aggregates.
+- Statistics are held in process memory unless `MONGO_URI` is set; with MongoDB the player statistics survive a restart.

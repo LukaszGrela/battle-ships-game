@@ -30,7 +30,6 @@
 
 .StatsContainer_user {
   composes: statsContainer;
-  display: none;
 }
 
 .StatsContainer_server {

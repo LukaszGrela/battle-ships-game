@@ -36,6 +36,7 @@ import {
 import { getMongoConfig } from "./config/mongo";
 import { MongoStateStore } from "./services/state/mongo/MongoStateStore";
 import GameEventServiceSingleton from "./services/game-event.service";
+import PlayerStatsServiceSingleton from "./services/player-stats.service";
 
 export interface IGameServerOptions {
   instrumentAdminUi?: boolean;
@@ -145,6 +146,12 @@ export function createGameServer({
       isStatePersistenceEnabled() ||
       mongoConfig !== undefined);
   const mongoStore = mongoConfig ? new MongoStateStore(mongoConfig) : undefined;
+  const playerStatsService = PlayerStatsServiceSingleton.getInstance();
+  if (mongoStore) {
+    playerStatsService.useMongo(mongoStore);
+  } else {
+    playerStatsService.useInMemory();
+  }
   const gameEvents = GameEventServiceSingleton.getInstance();
   const removeEventSink = mongoStore
     ? gameEvents.addSink(async (events) => {

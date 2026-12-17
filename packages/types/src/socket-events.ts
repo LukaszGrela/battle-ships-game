@@ -3,6 +3,7 @@ import {
   TShip,
   TAttackResult,
   TStats,
+  TPlayerStats,
   TGameState,
   IPlayer,
   TRematchRequest,
@@ -53,6 +54,12 @@ export interface IClientToServerEvents {
   disconnect_from_server: () => void;
 
   get_stats: (callback: (stats: TStats) => void) => void;
+
+  /**
+   * Lifetime statistics of the calling player.
+   * @param callback statistics of the player, `null` when they are unknown
+   */
+  get_player_stats: (callback: (stats: TPlayerStats | null) => void) => void;
 
   /**
    * Adds a bot opponent to an existing open game (the "BOT" button in the

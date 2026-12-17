@@ -241,6 +241,45 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     await expect(players.findOne({ _id: "bot-1" })).resolves.toBeNull();
   });
 
+  it("reads player statistics by player id", async () => {
+    await store.save(state);
+
+    await expect(store.readPlayerStats("player-1")).resolves.toMatchObject({
+      playerId: "player-1",
+      displayName: "Captain",
+      gamesPlayed: 1,
+      wins: 1,
+      losses: 0,
+      forfeits: 0,
+      shots: 1,
+      hits: 1,
+    });
+    await expect(store.readPlayerStats("player-2")).resolves.toMatchObject({
+      playerId: "player-2",
+      displayName: "Rival",
+      gamesPlayed: 1,
+      wins: 0,
+      losses: 1,
+      forfeits: 0,
+      shots: 0,
+      hits: 0,
+    });
+    await expect(store.readPlayerStats("unknown")).resolves.toBeNull();
+  });
+
+  it("reads the leaderboard ordered by wins and games played", async () => {
+    await store.save(state);
+
+    const leaderboard = await store.readLeaderboard();
+
+    expect(leaderboard.map((entry) => entry.playerId)).toEqual([
+      "player-1",
+      "player-2",
+    ]);
+    expect(leaderboard[0]).toMatchObject({ wins: 1, gamesPlayed: 1 });
+    await expect(store.readLeaderboard(1)).resolves.toHaveLength(1);
+  });
+
   it("creates the expected unique and TTL indexes", async () => {
     await store.connect();
     const db = client.db(databaseName);

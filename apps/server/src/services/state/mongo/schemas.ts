@@ -162,6 +162,23 @@ export const roomNameDocumentSchema = z
   .strict();
 
 export type IPlayerDocument = z.infer<typeof playerDocumentSchema>;
+
+/**
+ * Read model of the `players` collection: the fields the player stats
+ * endpoints need, without the identity bookkeeping.
+ */
+export type IPlayerStatsDocument = {
+  _id: string;
+  displayName: string;
+  stats: {
+    gamesPlayed: number;
+    wins: number;
+    losses: number;
+    forfeits: number;
+    shots: number;
+    hits: number;
+  };
+};
 export type IRoomDocument = z.infer<typeof roomDocumentSchema>;
 export type IClientSessionDocument = z.infer<
   typeof clientSessionDocumentSchema

@@ -136,7 +136,9 @@ The bot arrives as a regular player with `botLevel` set, so the same `game_updat
 
 ## Lobby statistics
 
-`useGameStatsStore` calls `get_stats` on connect and keeps the `server_stats` payload (`activeGames`, `playedGames`, `activePlayers`). `playedGames` is a lifetime counter maintained by the server's game statistics store, so it does not drop when a finished room is closed; the per-player wins/losses block in `StatsContainer` is still a placeholder and is not fed by this store yet.
+`useGameStatsStore` calls `get_stats` on connect and keeps the `server_stats` payload (`activeGames`, `playedGames`, `activePlayers`). `playedGames` is a lifetime counter maintained by the server's game statistics store, so it does not drop when a finished room is closed.
+
+The per-player block in `StatsContainer` is fed by `usePlayerStatsStore`. The hook asks the server for `get_player_stats` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TPlayerStats` (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`). The server answers with `null` when it has no record for the player yet — the container then shows zeros. The numbers come from the Mongo-backed statistics store when it is enabled and from the in-memory store otherwise.
 
 ## Application structure
 

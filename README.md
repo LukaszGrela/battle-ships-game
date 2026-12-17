@@ -116,6 +116,18 @@ A record keeps the room identity and name, the battle index, the finish timestam
 
 The store lives in server memory. With state persistence enabled (see below) the records are part of the snapshot and survive a restart; without it the lifetime counter resets together with the rooms. Replacing it with a database means implementing `IGameStatsService` and keeping the existing singleton.
 
+## MongoDB backend
+
+The server can keep its state and the player statistics in MongoDB instead of the file snapshot. The backend is opt-in: set `MONGO_URI` and the server switches over on startup.
+
+| Variable                            | Default             | Meaning                                                         |
+| ----------------------------------- | ------------------- | --------------------------------------------------------------- |
+| `MONGO_URI`                         | –                   | Connection string; when it is missing the file snapshot is used |
+| `MONGO_DB_NAME`                     | `battle_ships_game` | Database name                                                   |
+| `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000`              | How long the driver waits for a reachable server                |
+
+With MongoDB enabled the server stores the rooms, the client sessions, the bot states, the finished battles, the game events and the player records in the `battle_ships_game` database, and the snapshot file is not used at all. The player records live in the `players` collection and hold the lifetime statistics (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) that the lobby `StatsContainer` displays; the client reads them with the `get_player_stats` socket event.
+
 ## Server state persistence
 
 A restart (deploy, `systemctl restart`, reboot) no longer wipes battles in progress: the server writes a snapshot of its runtime state to disk and restores it during startup, before the first socket handshake is handled.
