@@ -37,9 +37,37 @@ export interface IGameEventInput {
   metadata?: Record<string, unknown>;
 }
 
+export type TGameEventSink = (
+  events: readonly IGameEventSnapshot[],
+) => Promise<void>;
+
 export class GameEventService {
   readonly #events = new Map<string, IGameEventSnapshot[]>();
   readonly #sequences = new Map<string, number>();
+  readonly #sinks = new Set<TGameEventSink>();
+  readonly #pending: IGameEventSnapshot[] = [];
+  #chain: Promise<void> = Promise.resolve();
+  #drainScheduled = false;
+
+  addSink(sink: TGameEventSink): () => void {
+    this.#sinks.add(sink);
+    return () => {
+      this.#sinks.delete(sink);
+    };
+  }
+
+  async flush(): Promise<void> {
+    for (;;) {
+      if (this.#sinks.size === 0) {
+        this.#pending.length = 0;
+        return;
+      }
+      this.#drain();
+      const chain = this.#chain;
+      await chain;
+      if (this.#pending.length === 0 && chain === this.#chain) return;
+    }
+  }
 
   record(input: IGameEventInput): IGameEventSnapshot {
     const key = `${input.gameId}:${input.battleIndex}`;
@@ -61,7 +89,36 @@ export class GameEventService {
     const events = this.#events.get(input.gameId) ?? [];
     events.push(event);
     this.#events.set(input.gameId, events);
+    if (this.#sinks.size > 0) {
+      this.#pending.push(event);
+      this.#scheduleDrain();
+    }
     return event;
+  }
+
+  #scheduleDrain(): void {
+    if (this.#drainScheduled) return;
+    this.#drainScheduled = true;
+    queueMicrotask(() => {
+      this.#drainScheduled = false;
+      this.#drain();
+    });
+  }
+
+  #drain(): void {
+    if (this.#pending.length === 0) return;
+    const sinks = [...this.#sinks];
+    if (sinks.length === 0) return;
+    const batch = this.#pending.splice(0, this.#pending.length);
+    this.#chain = this.#chain.then(async () => {
+      for (const sink of sinks) {
+        try {
+          await sink(batch);
+        } catch (error) {
+          console.error("[state] game event persistence failed:", error);
+        }
+      }
+    });
   }
 
   list(gameId?: string): IGameEventSnapshot[] {

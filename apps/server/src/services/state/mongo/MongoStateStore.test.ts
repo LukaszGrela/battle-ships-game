@@ -131,16 +131,14 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     const sessions = client
       .db(databaseName)
       .collection<SessionCollectionDocument>("client_sessions");
-    await expect(
-      sessions.findOne({ _id: "session-1" }),
-    ).resolves.toMatchObject({ playerId: "session-1" });
+    await expect(sessions.findOne({ _id: "session-1" })).resolves.toMatchObject(
+      { playerId: "session-1" },
+    );
 
     const players = client
       .db(databaseName)
       .collection<PlayerCollectionDocument>("players");
-    await expect(
-      players.findOne({ _id: "player-1" }),
-    ).resolves.toMatchObject({
+    await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
       displayName: "Captain",
       stats: {
         gamesPlayed: 1,
@@ -151,9 +149,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
         hits: 1,
       },
     });
-    await expect(
-      players.findOne({ _id: "session-1" }),
-    ).resolves.toMatchObject({
+    await expect(players.findOne({ _id: "session-1" })).resolves.toMatchObject({
       displayName: "Captain",
       stats: { gamesPlayed: 0, shots: 0, hits: 0 },
     });
@@ -212,9 +208,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     const players = client
       .db(databaseName)
       .collection<PlayerCollectionDocument>("players");
-    await expect(
-      players.findOne({ _id: "player-1" }),
-    ).resolves.toMatchObject({
+    await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
       displayName: "Current Captain",
       stats: {
         gamesPlayed: 1,
@@ -287,7 +281,72 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       .deleteOne({ _id: "invalid-room" });
   });
 
-  it("removes documents that are no longer part of the snapshot", async () => {
+  it("appends events without a snapshot and keeps them idempotent", async () => {
+    const events = client.db(databaseName).collection("game_events");
+    const appended = await events.countDocuments();
+
+    await store.appendEvents([
+      {
+        id: "room-async:0:0",
+        gameId: "room-async",
+        battleIndex: 0,
+        sequence: 0,
+        type: "attack",
+        playerId: "player-async",
+        opponentId: "player-async-2",
+        target: { x: 5, y: 5 },
+        result: "miss",
+        occurredAt: "2026-12-16T12:30:00.000Z",
+        metadata: {},
+      },
+      {
+        id: "room-async:0:1",
+        gameId: "room-async",
+        battleIndex: 0,
+        sequence: 1,
+        type: "attack",
+        playerId: "player-async-2",
+        opponentId: "player-async",
+        target: { x: 6, y: 6 },
+        result: "hit",
+        occurredAt: "2026-12-16T12:31:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    await expect(events.countDocuments()).resolves.toBe(appended + 2);
+    await expect(
+      events.findOne({ _id: "room-async:0:1" }),
+    ).resolves.toMatchObject({
+      gameId: "room-async",
+      battleIndex: 0,
+      sequence: 1,
+      type: "attack",
+      result: "hit",
+    });
+
+    await store.appendEvents([
+      {
+        id: "room-async:0:1",
+        gameId: "room-async",
+        battleIndex: 0,
+        sequence: 1,
+        type: "attack",
+        playerId: "player-async-2",
+        opponentId: "player-async",
+        target: { x: 6, y: 6 },
+        result: "hit",
+        occurredAt: "2026-12-16T12:31:00.000Z",
+        metadata: {},
+      },
+    ]);
+
+    await expect(events.countDocuments()).resolves.toBe(appended + 2);
+
+    await events.deleteMany({ gameId: "room-async" });
+  });
+
+  it("removes snapshot collections but keeps the append-only event log", async () => {
     const players = client
       .db(databaseName)
       .collection<PlayerCollectionDocument>("players");
@@ -306,6 +365,9 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       },
     );
 
+    const db = client.db(databaseName);
+    const eventsBefore = await db.collection("game_events").countDocuments();
+
     await store.save({
       ...state,
       rooms: [],
@@ -314,14 +376,13 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       events: [],
     });
 
-    const db = client.db(databaseName);
     await expect(db.collection("game_rooms").countDocuments()).resolves.toBe(0);
     await expect(
       db.collection("client_sessions").countDocuments(),
     ).resolves.toBe(0);
     await expect(db.collection("game_stats").countDocuments()).resolves.toBe(0);
     await expect(db.collection("game_events").countDocuments()).resolves.toBe(
-      0,
+      eventsBefore,
     );
     await expect(db.collection("players").countDocuments()).resolves.toBe(3);
     await expect(players.findOne({ _id: "session-1" })).resolves.toMatchObject({

@@ -1,5 +1,6 @@
 import { MongoClient, type Collection, type Db, type Document } from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
+import type { IGameEventSnapshot } from "../../game-event.service";
 import type {
   IBotStateRecord,
   IRoomSnapshot,
@@ -189,19 +190,7 @@ export class MongoStateStore {
       }),
     );
     const events = (state.events ?? []).map((event) =>
-      gameEventDocumentSchema.parse({
-        _id: event.id,
-        gameId: event.gameId,
-        battleIndex: event.battleIndex,
-        sequence: event.sequence,
-        type: event.type,
-        playerId: event.playerId,
-        opponentId: event.opponentId ?? null,
-        target: event.target ?? null,
-        result: event.result ?? null,
-        occurredAt: event.occurredAt,
-        metadata: event.metadata,
-      }),
+      this.#toEventDocument(event),
     );
     const roomNames = state.roomNames.map((name) =>
       roomNameDocumentSchema.parse({
@@ -218,7 +207,7 @@ export class MongoStateStore {
     await this.#replaceCollection(COLLECTION_NAMES.bots, bots);
     await this.#replaceCollection(COLLECTION_NAMES.stats, stats);
     await this.#replaceCollection(COLLECTION_NAMES.roomNames, roomNames);
-    await this.#replaceCollection(COLLECTION_NAMES.events, events);
+    await this.#upsertEventDocuments(events);
     await this.#upsertPlayerDocuments(players);
 
     return {
@@ -230,6 +219,29 @@ export class MongoStateStore {
       bots: bots.length,
       events: events.length,
     };
+  }
+
+  async appendEvents(events: readonly IGameEventSnapshot[]): Promise<void> {
+    if (events.length === 0) return;
+    await this.connect();
+    const documents = events.map((event) => this.#toEventDocument(event));
+    await this.#upsertEventDocuments(documents);
+  }
+
+  #toEventDocument(event: IGameEventSnapshot): Document {
+    return gameEventDocumentSchema.parse({
+      _id: event.id,
+      gameId: event.gameId,
+      battleIndex: event.battleIndex,
+      sequence: event.sequence,
+      type: event.type,
+      playerId: event.playerId,
+      opponentId: event.opponentId ?? null,
+      target: event.target ?? null,
+      result: event.result ?? null,
+      occurredAt: event.occurredAt,
+      metadata: event.metadata,
+    });
   }
 
   async load(): Promise<TStateLoadResult> {
@@ -396,6 +408,32 @@ export class MongoStateStore {
         createdAt: now,
         updatedAt: now,
       }),
+    );
+  }
+
+  async #upsertEventDocuments(documents: Document[]): Promise<void> {
+    if (documents.length === 0) return;
+    await this.#db.collection(COLLECTION_NAMES.events).bulkWrite(
+      documents.map((document) => ({
+        updateOne: {
+          filter: { _id: document._id },
+          update: {
+            $set: {
+              gameId: document.gameId,
+              battleIndex: document.battleIndex,
+              sequence: document.sequence,
+              type: document.type,
+              playerId: document.playerId,
+              opponentId: document.opponentId,
+              target: document.target,
+              result: document.result,
+              occurredAt: document.occurredAt,
+              metadata: document.metadata,
+            },
+          },
+          upsert: true,
+        },
+      })),
     );
   }
 

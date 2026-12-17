@@ -35,6 +35,7 @@ import {
 } from "./config/state";
 import { getMongoConfig } from "./config/mongo";
 import { MongoStateStore } from "./services/state/mongo/MongoStateStore";
+import GameEventServiceSingleton from "./services/game-event.service";
 
 export interface IGameServerOptions {
   instrumentAdminUi?: boolean;
@@ -144,6 +145,15 @@ export function createGameServer({
       isStatePersistenceEnabled() ||
       mongoConfig !== undefined);
   const mongoStore = mongoConfig ? new MongoStateStore(mongoConfig) : undefined;
+  const gameEvents = GameEventServiceSingleton.getInstance();
+  const removeEventSink = mongoStore
+    ? gameEvents.addSink(async (events) => {
+        await mongoStore.appendEvents(events);
+      })
+    : undefined;
+  const flushGameEvents = async () => {
+    await gameEvents.flush();
+  };
   const stateService = stateEnabled
     ? new StateService({
         ...(mongoStore
@@ -213,6 +223,7 @@ export function createGameServer({
       if (!stateService) {
         throw new Error("state persistence is disabled");
       }
+      await flushGameEvents();
       return stateService.save();
     },
     /**
@@ -238,9 +249,11 @@ export function createGameServer({
     const autosaveService = stateService;
     void ready.then(() => {
       autosave = setInterval(() => {
-        autosaveService.save().catch((error) => {
-          console.error("[state] autosave failed:", error);
-        });
+        flushGameEvents()
+          .then(() => autosaveService.save())
+          .catch((error) => {
+            console.error("[state] autosave failed:", error);
+          });
       }, AUTOSAVE_INTERVAL_MS);
       autosave.unref();
     });
@@ -284,6 +297,7 @@ export function createGameServer({
       if (!stateService) {
         throw new Error("state persistence is disabled");
       }
+      await flushGameEvents();
       return stateService.save();
     },
     close: async () => {
@@ -302,6 +316,8 @@ export function createGameServer({
       liveIo = undefined as unknown as typeof io;
 
       await new Promise<void>((resolve) => io.close(() => resolve()));
+      await flushGameEvents();
+      removeEventSink?.();
       await mongoStore?.close();
     },
     getVersion: readVersion,
