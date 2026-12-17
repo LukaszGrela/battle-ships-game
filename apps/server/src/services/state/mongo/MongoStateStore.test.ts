@@ -284,6 +284,54 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     await expect(store.readLeaderboard(1)).resolves.toHaveLength(1);
   });
 
+  it("reads the history of the battles from the database", async () => {
+    await store.save(state);
+
+    const entries = await store.readBattles();
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      id: "room-1#0",
+      roomId: "room-1",
+      roomName: "Calm Sea",
+      battleIndex: 0,
+      byForfeit: false,
+    });
+    expect(entries[0].players).toEqual([
+      { id: "player-1", name: "Captain", result: "win" },
+      { id: "player-2", name: "Rival", result: "lost" },
+    ]);
+
+    await expect(store.readBattle("room-1#0")).resolves.toMatchObject({
+      id: "room-1#0",
+    });
+    await expect(store.readBattle("unknown#0")).resolves.toBeNull();
+  });
+
+  it("reads the log of the events of a battle", async () => {
+    await store.save(state);
+
+    const events = await store.readEvents({ gameId: "room-1" });
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      id: "room-1:0:0",
+      gameId: "room-1",
+      battleIndex: 0,
+      type: "attack",
+      playerId: "player-1",
+      target: { x: 3, y: 7 },
+    });
+
+    await expect(store.readEvents({ gameId: "unknown-room" })).resolves.toEqual(
+      [],
+    );
+  });
+
+  it("answers the health probe of the database", async () => {
+    await expect(store.ping()).resolves.toBe(true);
+  });
+
   it("creates the expected unique and TTL indexes", async () => {
     await store.connect();
     const db = client.db(databaseName);

@@ -18,6 +18,19 @@ export const STATE_SAVE_PATH = "/admin/state/save";
 export const STATE_RESTART_PATH = "/admin/state/restart";
 export const STATE_TOKEN_HEADER = "x-state-token";
 
+/**
+ * The state of the database, as seen by the health probe. `enabled` tells
+ * whether the server is configured to use MongoDB at all, `connected` whether
+ * it answers right now.
+ */
+export interface IMongoHealthStatus {
+  enabled: boolean;
+  connected: boolean;
+  latencyMs?: number;
+  database?: string;
+  error?: string;
+}
+
 export interface IStateHttpContext {
   enabled: boolean;
   saveToken?: string;
@@ -26,8 +39,27 @@ export interface IStateHttpContext {
   save: () => Promise<IStateSaveResult>;
   /** Emits `server_restarting` and flushes it; used by the restart route. */
   announceRestart?: (reason: TServerRestartReason) => Promise<void>;
+  /** Status of the database; without it the probe reports "not configured". */
+  getMongoStatus?: () => Promise<IMongoHealthStatus>;
   now?: () => number;
 }
+
+/**
+ * The status of the database never breaks the probe: a failing getter means
+ * "configured, but not reachable".
+ */
+const readMongoStatus = async (
+  getMongoStatus?: () => Promise<IMongoHealthStatus>,
+): Promise<IMongoHealthStatus> => {
+  if (!getMongoStatus) return { enabled: false, connected: false };
+
+  try {
+    return await getMongoStatus();
+  } catch (error) {
+    console.error("[state] mongo status failed:", error);
+    return { enabled: true, connected: false, error: "mongo-unreachable" };
+  }
+};
 
 const TOKEN_HASH_ALGORITHM = "sha256";
 
@@ -102,12 +134,16 @@ export const createStateHttpHandler = (context: IStateHttpContext) => {
         return;
       }
 
-      sendJson(res, 200, {
-        status: "ok",
+      const mongo = await readMongoStatus(context.getMongoStatus);
+      const degraded = mongo.enabled && !mongo.connected;
+
+      sendJson(res, degraded ? 503 : 200, {
+        status: degraded ? "degraded" : "ok",
         uptime: Math.round(process.uptime()),
         timestamp: now(),
         clientsCount: context.getSocketCount(),
         version: await context.getVersion(),
+        mongo,
       });
       return;
     }

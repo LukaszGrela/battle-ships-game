@@ -163,6 +163,11 @@
   flex: 1 1 auto;
 }
 
+/* the battle log spans the whole lobby, under both columns */
+.history {
+  grid-column: 1 / -1;
+}
+
 @media screen and (max-width: 800px) {
   .Lobby_content {
     display: flex;

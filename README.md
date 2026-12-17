@@ -168,11 +168,29 @@ Write triggers:
 
 | Endpoint                    | Auth                                                        | Response                                                       |
 | --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version }`         |
+| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version, mongo }`  |
 | `POST /admin/state/save`    | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, savedAt, rooms, sessions, gameStats }`            |
 | `POST /admin/state/restart` | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, announced, savedAt, rooms, sessions, gameStats }` |
 
 A missing token, a wrong token, a wrong method and an unknown path all return a bare `404` with an empty body, so the endpoint cannot be discovered by probing. A genuine save failure with a valid token returns `500`, which only the authenticated caller can see.
+
+`GET /health` is public and reports the database as well: the `mongo` field carries `enabled` and `connected`, and — when the database answered — also `latencyMs` and `database`. A server without MongoDB reports `enabled: false` and stays `ok`; a server that is configured but cannot reach the database answers `503` with `status: "degraded"`, so a load balancer can take it out of rotation. A failing status probe never breaks the endpoint: the error is logged and reported as `mongo-unreachable`.
+
+## Battle history and replay
+
+The finished battles and the event log can be read back through the repository (`GameRepositoryService`), which merges two sources:
+
+- with MongoDB enabled, the `game_stats` collection (finished battles) and the `game_events` collection (event log);
+- always the memory of the running process, because the battles of the current process are only written to the database with the next snapshot.
+
+A failing database read is logged and the other source is used, so a broken MongoDB never empties the history.
+
+Two socket events expose the history to the client:
+
+- `get_game_history` — the finished battles, newest first, at most 20 entries: room id and name, battle index, finish timestamp, forfeit flag and the result of every player.
+- `get_game_replay` — the ordered event log of one battle, addressed by the room id or by the battle id (`<roomId>#<battleIndex>`).
+
+The lobby renders the list in `GameHistoryContainer`; the "Replay" button loads the event log of the selected battle. Because the event log is pruned, the replay of an old battle can be empty while its entry is still listed.
 
 ## Deployment on a server (controlled restart)
 

@@ -138,6 +138,19 @@ The socket event `get_player_stats` answers with the statistics of the calling p
 
 The socket event `get_leaderboard` answers with the ranking of the server: the ten best players ordered by wins and games played, as `TPlayerStats` records. Bots are never part of the ranking. The entries come from the Mongo-backed statistics store when it is enabled and from the in-memory store otherwise; the server answers with an empty list when the read fails. The web client reads the ranking in `useLeaderboardStore` and renders it in the lobby `LeaderboardContainer`.
 
+### Battle history and replay
+
+`src/services/game-repository.service.impl.ts` is the read side of the history. `GameRepositoryService` merges two sources:
+
+- `InMemoryGameRepository` — the finished battles of the running process (`GameStatsService`) and its event log (`GameEventService`);
+- `MongoGameRepository` — the `game_stats` and `game_events` collections, read through `MongoStateStore`.
+
+The memory is always read as well, because the battles of the current process are only written to the database with the next snapshot. A failing database read is logged (`[game-repository] battle history read failed`) and the other source is used, so the history never breaks the lobby.
+
+The socket event `get_game_history` answers with the finished battles, newest first, at most `GAME_HISTORY_LIMIT` (20) entries: `TGameHistoryEntry` (`id`, `roomId`, `roomName`, `battleIndex`, `finishedAt`, `byForfeit` and the result of every player). The socket event `get_game_replay` answers with the ordered event log of one battle (`TGameEventRecord`), addressed by the room id or by the battle id (`<roomId>#<battleIndex>`). The battle id narrows the log down to that battle, the room id returns the whole log of the room.
+
+The event log is pruned (`GAME_EVENTS_RETENTION_DAYS`, and `pruneGame` when a room is torn down), so the replay of an old battle can be empty while its history entry is still listed.
+
 ### Housekeeping
 
 The event log is append-only, so it needs a retention policy:

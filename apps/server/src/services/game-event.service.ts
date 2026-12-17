@@ -1,30 +1,12 @@
-export type TGameEventType =
-  | "game_created"
-  | "player_joined"
-  | "ships_placed"
-  | "attack"
-  | "ship_sunk"
-  | "player_disconnected"
-  | "player_reconnected"
-  | "forfeit"
-  | "game_finished"
-  | "rematch_requested"
-  | "rematch_accepted"
-  | "rematch_rejected";
+import type { TGameEventRecord, TGameEventType } from "@repo/types";
 
-export interface IGameEventSnapshot {
-  id: string;
-  gameId: string;
-  battleIndex: number;
-  sequence: number;
-  type: TGameEventType;
-  playerId: string;
-  opponentId?: string;
-  target?: { x: number; y: number };
-  result?: string;
-  occurredAt: string;
-  metadata: Record<string, unknown>;
-}
+export type { TGameEventType };
+
+/**
+ * The snapshot of one event. The shape is shared with the client, so the
+ * server and the browser can never drift apart.
+ */
+export type IGameEventSnapshot = TGameEventRecord;
 
 export interface IGameEventInput {
   gameId: string;

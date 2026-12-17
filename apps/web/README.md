@@ -62,6 +62,8 @@ The main client-to-server events are:
 - `bot_opponent`: seat a bot in an owned room that is still waiting (optional `difficulty`)
 - `create_game_with_bot`: create a room with a bot already seated
 - `get_stats`: request the current lobby statistics (`TStats`)
+- `get_game_history`: request the list of finished battles
+- `get_game_replay`: request the event log of one battle
 
 The main server-to-client events are:
 
@@ -141,6 +143,12 @@ The bot arrives as a regular player with `botLevel` set, so the same `game_updat
 The per-player block in `StatsContainer` is fed by `usePlayerStatsStore`. The hook asks the server for `get_player_stats` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TPlayerStats` (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`). The server answers with `null` when it has no record for the player yet — the container then shows zeros. The numbers come from the Mongo-backed statistics store when it is enabled and from the in-memory store otherwise.
 
 The ranking in `LeaderboardContainer` is fed by `useLeaderboardStore`. The hook asks the server for `get_leaderboard` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TPlayerStats` list. The container shows the position, the name, the number of wins and the number of games of every entry, or an empty state when nobody played a game yet.
+
+## Battle history and replay
+
+`useGameHistoryStore` asks the server for `get_game_history` on mount, after a reconnect and whenever the server publishes `server_stats`, and keeps the returned `TGameHistoryEntry` list. `useGameReplay` asks for `get_game_replay` with the id of the selected battle and keeps the ordered `TGameEventRecord` log.
+
+The lobby renders the history in `GameHistoryContainer` ("Battle log"): the room name, the battle index, the finish time, the result of every player and a "Replay" button per battle. The replay of the selected battle is shown as a list of events. An old battle can have an empty replay, because the server prunes the event log.
 
 ## Application structure
 

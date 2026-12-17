@@ -1,0 +1,136 @@
+.GameHistoryContainer {
+  --decorated-container-decoration-url: null;
+  --decorated-container-padding: 2.5rem 1.5rem 1.5rem 1.5rem;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-top: 1rem;
+  z-index: 3;
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.battle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--pirates-palette-10);
+}
+
+.battleHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.roomName {
+  color: var(--pirates-palette-14);
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battleIndex {
+  font-size: var(--font-size-small);
+  color: var(--pirates-palette-16);
+  border: 1px solid var(--pirates-palette-9);
+  border-radius: 0.25rem;
+  padding: 0 0.35rem;
+  white-space: nowrap;
+}
+
+.date {
+  font-size: var(--font-size-small);
+  color: var(--pirates-palette-10);
+  white-space: nowrap;
+}
+
+.players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.player {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.playerName {
+  color: var(--pirates-palette-14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result {
+  font-size: var(--font-size-small);
+  color: var(--pirates-palette-16);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.replayButton {
+  align-self: flex-start;
+  cursor: pointer;
+  color: var(--pirates-palette-14);
+  background: var(--pirates-palette-4);
+  border: 1px solid var(--pirates-palette-9);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.replayButton:hover {
+  background: var(--pirates-palette-5);
+}
+
+.events {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0 0 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-left: 2px solid var(--pirates-palette-9);
+}
+
+.event {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--font-size-small);
+  color: var(--pirates-palette-10);
+}
+
+.eventType {
+  color: var(--pirates-palette-14);
+}
+
+.eventPlayer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventTarget {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 1rem 0;
+  color: var(--pirates-palette-10);
+  text-align: center;
+  text-wrap: pretty;
+}

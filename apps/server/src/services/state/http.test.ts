@@ -81,6 +81,68 @@ describe("services/state/http", () => {
       status: "ok",
       version: "0.4.2",
     });
+    expect(JSON.parse(res.body).mongo).toMatchObject({
+      enabled: false,
+      connected: false,
+    });
+  });
+
+  it("reports the database in the health probe", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: true,
+        latencyMs: 3,
+        database: "battle_ships_state",
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "ok",
+      mongo: {
+        enabled: true,
+        connected: true,
+        latencyMs: 3,
+        database: "battle_ships_state",
+      },
+    });
+  });
+
+  it("answers with 503 when the database is unreachable", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: false,
+        error: "mongo-unreachable",
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "degraded",
+      mongo: { enabled: true, connected: false },
+    });
+  });
+
+  it("reports a failing database probe as degraded", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => {
+        throw new Error("mongo down");
+      },
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "degraded",
+      mongo: { enabled: true, connected: false },
+    });
   });
 
   it("hides the save endpoint without a token", async () => {

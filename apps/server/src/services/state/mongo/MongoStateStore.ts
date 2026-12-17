@@ -1,11 +1,23 @@
-import type { TPlayerStats } from "@repo/types";
-import { MongoClient, type Collection, type Db, type Document } from "mongodb";
+import type {
+  TGameEventRecord,
+  TGameEventType,
+  TGameHistoryEntry,
+  TPlayerStats,
+} from "@repo/types";
+import {
+  MongoClient,
+  type Collection,
+  type Db,
+  type Document,
+  type Filter,
+} from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
 import {
   getGameEventsRetentionMs,
   getSessionRetentionMs,
 } from "../../../config/housekeeping";
 import type { IGameEventSnapshot } from "../../game-event.service";
+import type { IBattleQuery, IEventQuery } from "../../game-repository";
 import type {
   IBotStateRecord,
   IRoomSnapshot,
@@ -35,6 +47,14 @@ const COLLECTION_NAMES = {
 } as const;
 
 const CLOSED_GAME_EVENT_GRACE_MS = 60 * 60 * 1000;
+
+/**
+ * The documents of the history collections use a string identifier, so the
+ * collection has to be typed - the driver assumes an `ObjectId` otherwise.
+ */
+type IStringIdDocument = Document & { _id: string };
+const DEFAULT_BATTLE_LIMIT = 20;
+const DEFAULT_EVENT_LIMIT = 500;
 
 export class MongoStateStore {
   readonly #client: MongoClient;
@@ -443,6 +463,144 @@ export class MongoStateStore {
       if (parsed.success) stats.push(this.#toPlayerStats(parsed.data));
     }
     return stats;
+  }
+
+  async readBattles(query: IBattleQuery = {}): Promise<TGameHistoryEntry[]> {
+    await this.connect();
+    const filter: Filter<IStringIdDocument> = {};
+    if (query.roomId) filter.roomId = query.roomId;
+    if (query.playerId) filter["players.id"] = query.playerId;
+
+    const documents = await this.#db
+      .collection<IStringIdDocument>(COLLECTION_NAMES.stats)
+      .find(filter)
+      .sort({ finishedAt: -1 })
+      .limit(Math.max(0, query.limit ?? DEFAULT_BATTLE_LIMIT))
+      .toArray();
+
+    const entries: TGameHistoryEntry[] = [];
+    for (const document of documents) {
+      const parsed = gameStatsDocumentSchema.safeParse(document);
+      if (!parsed.success) continue;
+      entries.push(this.#toHistoryEntry(parsed.data));
+    }
+
+    return entries;
+  }
+
+  async readBattle(id: string): Promise<TGameHistoryEntry | null> {
+    await this.connect();
+    const document = await this.#db
+      .collection<IStringIdDocument>(COLLECTION_NAMES.stats)
+      .findOne({ _id: id });
+    if (!document) return null;
+    const parsed = gameStatsDocumentSchema.safeParse(document);
+    if (!parsed.success) return null;
+
+    return this.#toHistoryEntry(parsed.data);
+  }
+
+  async readEvents(query: IEventQuery = {}): Promise<TGameEventRecord[]> {
+    await this.connect();
+    const filter: Filter<IStringIdDocument> = {};
+    if (query.gameId) filter.gameId = query.gameId;
+    if (query.playerId) filter.playerId = query.playerId;
+
+    const collection = this.#db.collection<IStringIdDocument>(
+      COLLECTION_NAMES.events,
+    );
+    const cursor =
+      query.order === "desc"
+        ? collection.find(filter).sort({ occurredAt: -1 })
+        : collection
+            .find(filter)
+            .sort({ gameId: 1, battleIndex: 1, sequence: 1 });
+
+    const documents = await cursor
+      .limit(Math.max(0, query.limit ?? DEFAULT_EVENT_LIMIT))
+      .toArray();
+
+    const events: TGameEventRecord[] = [];
+    for (const document of documents) {
+      const parsed = gameEventDocumentSchema.safeParse(document);
+      if (!parsed.success) continue;
+      events.push(this.#toEventRecord(parsed.data));
+    }
+
+    return events;
+  }
+
+  /**
+   * Cheap liveness probe of the database. It is used by the health endpoint,
+   * so it must never throw: the caller decides what a failure means.
+   */
+  async ping(): Promise<boolean> {
+    try {
+      await this.connect();
+      await this.#db.command({ ping: 1 });
+      return true;
+    } catch (error) {
+      console.error("[state] mongo ping failed:", error);
+      return false;
+    }
+  }
+
+  #toHistoryEntry(document: {
+    _id: string;
+    roomId: string;
+    roomName: string;
+    battleIndex: number;
+    finishedAt: string;
+    byForfeit: boolean;
+    players: {
+      id: string;
+      name: string;
+      botLevel?: "easy" | "medium" | "hard";
+      result: "win" | "lost";
+    }[];
+  }): TGameHistoryEntry {
+    return {
+      id: document._id,
+      roomId: document.roomId,
+      roomName: document.roomName,
+      battleIndex: document.battleIndex,
+      finishedAt: document.finishedAt,
+      byForfeit: document.byForfeit,
+      players: document.players.map((player) => ({
+        id: player.id,
+        name: player.name,
+        ...(player.botLevel ? { botLevel: player.botLevel } : {}),
+        result: player.result,
+      })),
+    };
+  }
+
+  #toEventRecord(event: {
+    _id: string;
+    gameId: string;
+    battleIndex: number;
+    sequence: number;
+    type: TGameEventType;
+    playerId: string;
+    opponentId?: string | null;
+    target?: { x: number; y: number } | null;
+    result?: string | null;
+    occurredAt: string;
+    metadata: Record<string, unknown>;
+  }): TGameEventRecord {
+    return {
+      id: event._id,
+      gameId: event.gameId,
+      battleIndex: event.battleIndex,
+      sequence: event.sequence,
+      type: event.type,
+      playerId: event.playerId,
+      ...(event.opponentId ? { opponentId: event.opponentId } : {}),
+      ...(event.target ? { target: event.target } : {}),
+      ...(event.result ? { result: event.result } : {}),
+      occurredAt: event.occurredAt,
+      metadata: event.metadata,
+    };
   }
 
   #toPlayerStats(player: {

@@ -41,6 +41,7 @@ import {
 import { MongoStateStore } from "./services/state/mongo/MongoStateStore";
 import GameEventServiceSingleton from "./services/game-event.service";
 import PlayerStatsServiceSingleton from "./services/player-stats.service";
+import GameRepositoryServiceSingleton from "./services/game-repository.service.impl";
 
 export interface IGameServerOptions {
   instrumentAdminUi?: boolean;
@@ -156,6 +157,12 @@ export function createGameServer({
   } else {
     playerStatsService.useInMemory();
   }
+  const gameRepository = GameRepositoryServiceSingleton.getInstance();
+  if (mongoStore) {
+    gameRepository.useMongo(mongoStore);
+  } else {
+    gameRepository.useInMemory();
+  }
   const gameEvents = GameEventServiceSingleton.getInstance();
   const removeEventSink = mongoStore
     ? gameEvents.addSink(async (events) => {
@@ -230,6 +237,25 @@ export function createGameServer({
     saveToken: stateSaveToken,
     getVersion: readVersion,
     getSocketCount: () => io.engine?.clientsCount ?? 0,
+    /**
+     * The health probe reports the state of the database. A configured but
+     * unreachable MongoDB makes the probe answer `503`, so the supervisor
+     * can restart the process instead of serving a broken state.
+     */
+    getMongoStatus: async () => {
+      if (!mongoStore) {
+        return { enabled: false, connected: false };
+      }
+      const startedAt = Date.now();
+      const connected = await mongoStore.ping();
+
+      return {
+        enabled: true,
+        connected,
+        latencyMs: Date.now() - startedAt,
+        database: mongoConfig?.databaseName,
+      };
+    },
     save: async () => {
       if (!stateService) {
         throw new Error("state persistence is disabled");
