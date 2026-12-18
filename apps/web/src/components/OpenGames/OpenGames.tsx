@@ -10,8 +10,24 @@ import { DecoratedContainer } from "../DecoratedContainer";
 import { Swords } from "../icons/Swords";
 import { TButtonProps } from "../Button/types";
 
-export const OpenGames: FC<{ className?: string }> = ({ className }) => {
-  const { openGames } = useOpenGamesStore();
+export const OpenGames: FC<{
+  className?: string;
+  /**
+   * Optional override for the store data. Defaults to the store value.
+   * Mainly a testing/storybook seam: lets stories render isolated data
+   * without touching the global zustand store.
+   */
+  openGames?: TRoomIdentity[];
+}> = ({ className, openGames: openGamesOverride }) => {
+  const { openGames: storeOpenGames } = useOpenGamesStore();
+  const openGames = openGamesOverride ?? storeOpenGames;
+  return <OpenGamesContainers className={className} openGames={openGames} />;
+};
+
+export const OpenGamesContainers: FC<{
+  className?: string;
+  openGames: TRoomIdentity[];
+}> = ({ className, openGames }) => {
   return (
     <DecoratedContainer
       className={classNames(styles.OpenGames, className)}
