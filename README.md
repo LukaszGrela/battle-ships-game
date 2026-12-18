@@ -131,6 +131,72 @@ The server can keep its state and the player statistics in MongoDB instead of th
 
 With MongoDB enabled the server stores the rooms, the client sessions, the bot states, the finished battles, the game events and the player records in the `battle_ships_game` database, and the snapshot file is not used at all. The player records live in the `players` collection and hold the lifetime statistics (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) that the lobby `StatsContainer` displays; the client reads them with the `get_player_stats` socket event. The ranking of the ten best players is read with the `get_leaderboard` socket event and shown in the lobby `LeaderboardContainer`.
 
+For local development, start the MongoDB service and set these values in
+`apps/server/.env`:
+
+```dotenv
+MONGO_URI=mongodb://127.0.0.1:27017/battle_ships_game
+MONGO_DB_NAME=battle_ships_game
+```
+
+Then run `pnpm dev` from the repository root. The server automatically loads
+`apps/server/.env`; remove `MONGO_URI` to use the file-backed state instead.
+
+### Local replica set
+
+A standalone MongoDB instance is sufficient for development, but a replica set
+is recommended because it exercises the server's transactional snapshot path.
+A snapshot saves all state collections atomically, while a standalone instance
+falls back to collection-by-collection writes.
+
+To start a temporary single-node replica set on macOS:
+
+```sh
+mkdir -p /tmp/mongodb-rs-data
+
+mongod \
+  --dbpath /tmp/mongodb-rs-data \
+  --port 27019 \
+  --bind_ip 127.0.0.1 \
+  --replSet rs0 \
+  --logpath /tmp/mongodb-rs.log \
+  --fork
+
+mongosh 'mongodb://127.0.0.1:27019/admin?directConnection=true' --quiet --eval '
+  rs.initiate({
+    _id: "rs0",
+    members: [{ _id: 0, host: "127.0.0.1:27019" }]
+  })
+'
+```
+
+Then replace the local MongoDB values in `apps/server/.env` with:
+
+```dotenv
+MONGO_URI=mongodb://127.0.0.1:27019/battle_ships_game?replicaSet=rs0
+MONGO_DB_NAME=battle_ships_game
+```
+
+Run `pnpm dev` to use the replica set. The transaction support and topology are
+reported by `GET /health` as `mongo.transactions=true` and
+`mongo.topology="replica-set"`.
+
+To run the MongoDB integration suite against the same instance:
+
+```sh
+cd apps/server
+MONGO_TEST_URI="mongodb://127.0.0.1:27019/battle_ships_state_test?replicaSet=rs0" \
+  pnpm test:mongo
+```
+
+Stop and remove the temporary replica set with:
+
+```sh
+mongod --dbpath /tmp/mongodb-rs-data --shutdown
+rm -rf /tmp/mongodb-rs-data
+rm -f /tmp/mongodb-rs.log
+```
+
 The event log and the sessions are cleaned up automatically: both collections carry an `expiresAt` date with a TTL index, and a housekeeping pass every `HOUSEKEEPING_INTERVAL_MS` removes the events of games that are already closed. The lifetime counters of a player are merged monotonically, so a pruned event log never lowers `shots` and `hits`.
 
 ### Fault tolerance and observability
