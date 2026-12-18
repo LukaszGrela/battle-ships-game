@@ -76,19 +76,21 @@ export class MongoLease {
    */
   async acquire(): Promise<boolean> {
     const now = new Date();
+
+    // Atomically claim an absent lease. The first instance to insert wins;
+    // concurrent upserts cannot both report success.
+    const absent = await this.#collection.updateOne(
+      { _id: LEASE_DOCUMENT_ID },
+      { $setOnInsert: this.#leaseFields(now) },
+      { upsert: true },
+    );
+    if (absent.upsertedCount === 1) return true;
+
     const existing = await this.#collection.findOne(
       { _id: LEASE_DOCUMENT_ID },
       { projection: { owner: 1, expiresAt: 1 } },
     );
-
-    if (!existing) {
-      await this.#collection.updateOne(
-        { _id: LEASE_DOCUMENT_ID },
-        { $set: this.#leaseFields(now) },
-        { upsert: true },
-      );
-      return true;
-    }
+    if (!existing) return false;
 
     if (existing.owner === this.#ownerId) {
       await this.#collection.updateOne(

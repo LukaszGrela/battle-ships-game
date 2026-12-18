@@ -45,6 +45,25 @@ describe.skipIf(!hasMongoTestUri)("MongoLease integration", () => {
     expect(await lease.isOwner()).toBe(true);
   });
 
+  it("allows only one concurrent instance to claim an absent lease", async () => {
+    const first = new MongoLease(db, {
+      ownerId: "one",
+      collectionName: COLLECTION,
+    });
+    const second = new MongoLease(db, {
+      ownerId: "two",
+      collectionName: COLLECTION,
+    });
+
+    await first.ensureIndexes();
+    const [firstResult, secondResult] = await Promise.all([
+      first.acquire(),
+      second.acquire(),
+    ]);
+
+    expect([firstResult, secondResult].filter(Boolean)).toHaveLength(1);
+  });
+
   it("does not give the lease to a second instance while it is held", async () => {
     const first = new MongoLease(db, {
       ownerId: "one",

@@ -10,6 +10,7 @@ import {
   type Db,
   type Document,
   type Filter,
+  type ClientSession,
 } from "mongodb";
 import type { IMongoConfig } from "../../../config/mongo";
 import { metrics } from "../../../observability/metrics";
@@ -417,13 +418,50 @@ export class MongoStateStore {
         claimedAt: now,
       }),
     );
-    await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms);
-    await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions);
-    await this.#replaceCollection(COLLECTION_NAMES.bots, bots);
-    await this.#replaceCollection(COLLECTION_NAMES.stats, stats);
-    await this.#replaceCollection(COLLECTION_NAMES.roomNames, roomNames);
-    await this.#upsertEventDocuments(events);
-    await this.#upsertPlayerDocuments(await this.#buildPlayerDocuments(now));
+    const session = this.#client.startSession();
+    try {
+      await session.withTransaction(
+        async () => {
+          await this.#replaceCollection(
+            COLLECTION_NAMES.rooms,
+            rooms,
+            session,
+          );
+          await this.#replaceCollection(
+            COLLECTION_NAMES.sessions,
+            sessions,
+            session,
+          );
+          await this.#replaceCollection(
+            COLLECTION_NAMES.bots,
+            bots,
+            session,
+          );
+          await this.#replaceCollection(
+            COLLECTION_NAMES.stats,
+            stats,
+            session,
+          );
+          await this.#replaceCollection(
+            COLLECTION_NAMES.roomNames,
+            roomNames,
+            session,
+          );
+          await this.#upsertEventDocuments(events, session);
+          await this.#upsertPlayerDocuments(
+            await this.#buildPlayerDocuments(now),
+            session,
+          );
+        },
+        { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } },
+      );
+    } finally {
+      await session.endSession();
+    }
+
+    for (const event of events) {
+      this.#persistedEventIds.add(String(event._id));
+    }
 
     return {
       savedAt: now,
@@ -446,6 +484,9 @@ export class MongoStateStore {
     await this.#assertWriteLease();
     const documents = events.map((event) => this.#toEventDocument(event));
     await this.#upsertEventDocuments(documents);
+    for (const document of documents) {
+      this.#persistedEventIds.add(String(document._id));
+    }
   }
 
   #toEventDocument(event: TGameEventSnapshot): Document {
@@ -944,7 +985,10 @@ export class MongoStateStore {
     );
   }
 
-  async #upsertEventDocuments(documents: Document[]): Promise<void> {
+  async #upsertEventDocuments(
+    documents: Document[],
+    session?: ClientSession,
+  ): Promise<void> {
     const pending = documents.filter(
       (document) => !this.#persistedEventIds.has(String(document._id)),
     );
@@ -971,13 +1015,14 @@ export class MongoStateStore {
           upsert: true,
         },
       })),
+      session ? { session } : undefined,
     );
-    for (const document of pending) {
-      this.#persistedEventIds.add(String(document._id));
-    }
   }
 
-  async #upsertPlayerDocuments(documents: Document[]): Promise<void> {
+  async #upsertPlayerDocuments(
+    documents: Document[],
+    session?: ClientSession,
+  ): Promise<void> {
     if (documents.length === 0) return;
     await this.#db.collection(COLLECTION_NAMES.players).bulkWrite(
       documents.map((document) => {
@@ -1007,13 +1052,18 @@ export class MongoStateStore {
           },
         };
       }),
+      session ? { session } : undefined,
     );
   }
 
-  async #replaceCollection(name: string, documents: Document[]): Promise<void> {
+  async #replaceCollection(
+    name: string,
+    documents: Document[],
+    session?: ClientSession,
+  ): Promise<void> {
     const collection = this.#db.collection(name);
     if (documents.length === 0) {
-      await collection.deleteMany({});
+      await collection.deleteMany({}, session ? { session } : undefined);
       return;
     }
     await collection.bulkWrite(
@@ -1024,9 +1074,13 @@ export class MongoStateStore {
           upsert: true,
         },
       })),
+      session ? { session } : undefined,
     );
     const ids = documents.map((document) => document._id);
-    await collection.deleteMany({ _id: { $nin: ids } });
+    await collection.deleteMany(
+      { _id: { $nin: ids } },
+      session ? { session } : undefined,
+    );
   }
 }
 

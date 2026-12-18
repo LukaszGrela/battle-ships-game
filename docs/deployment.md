@@ -78,11 +78,13 @@ the whole story.
 ### 3.1 A minimal instance
 
 ```sh
-mongod --dbpath /var/lib/mongodb --bind_ip 127.0.0.1 --port 27017
+mongod --dbpath /var/lib/mongodb --bind_ip 127.0.0.1 --port 27017 --replSet rs0
 ```
 
-A standalone instance is enough: the server uses ordinary collections, TTL
-indexes and no transactions. A replica set is not required.
+A replica set is required. Snapshot saves use MongoDB transactions so rooms,
+sessions, bot state, statistics, room names and events are committed as one
+state snapshot. Start the replica set and initialize it with
+`mongosh --eval 'rs.initiate()'` before starting the application.
 
 ### 3.2 The database and the user
 

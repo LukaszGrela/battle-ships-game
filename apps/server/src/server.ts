@@ -163,16 +163,19 @@ export function createGameServer({
 
   // Fail closed: a missing origin list is an empty list, never "*". Boolean `true` is removed from allowedOrigins type, so the engine-level check never allows all origins. The dev list is always allowed, so a local dev server can connect to a prod server without changing the prod config.
   const allowed = (allowedOrigins ?? []).concat(isProd() ? [] : DEV_ORIGINS);
+  const engineAllowed =
+    instrumentAdminUi && !allowed.includes(ADMIN_ORIGIN)
+      ? allowed.concat(ADMIN_ORIGIN)
+      : allowed;
   const origins: (string | RegExp)[] = [
-    ...(Array.isArray(allowed) ? allowed : []),
-    ...(instrumentAdminUi ? [ADMIN_ORIGIN] : []),
+    ...(Array.isArray(engineAllowed) ? engineAllowed : []),
   ];
 
   const security = createSocketSecurity({
     sessionSecret,
     // Engine-level origin check: also covers the WebSocket upgrade, where CORS
     // does nothing at all. The `cors` block below only guards the polling XHR.
-    allowedOrigins: allowed,
+    allowedOrigins: engineAllowed,
     maxConnectionsPerIp,
     rateLimit,
     ipLimit,

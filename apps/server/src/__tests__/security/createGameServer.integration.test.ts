@@ -123,4 +123,13 @@ describe("createGameServer (integration)", () => {
     await waitForConnect(client);
     expect(client.connected).toBe(true);
   });
+
+  it("accepts the Socket.IO Admin UI origin when instrumentation is enabled", async () => {
+    ctx = await createTestServer({ instrumentAdminUi: true });
+    const { client } = ctx.connectClient({
+      extraHeaders: { Origin: "https://admin.socket.io" },
+    });
+    await waitForConnect(client);
+    expect(client.connected).toBe(true);
+  });
 });
