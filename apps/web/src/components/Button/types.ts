@@ -7,5 +7,6 @@ export type TButtonProps = {
   className?: string;
   type?: "primary" | "secondary" | "info" | "danger" | "custom";
   size?: "sm" | "md" | "lg" | "custom";
+  ariaLabel?: string;
   onClick?: () => void;
 } & TDataProps;
