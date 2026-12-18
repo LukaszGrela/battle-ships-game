@@ -22,7 +22,8 @@ export const EmitLeaveGameButton: FC<
 
   const { selfId, gameState, setGameState, setSelfId, setError } =
     useGameStore();
-  const gameFinished = gameState?.phase === "finished";
+  const gameFinished =
+    gameState?.phase === "finished" || gameState?.phase === "waiting";
   const leaveGame = useCallback(() => {
     if (gameFinished) {
       setGameState(null);
