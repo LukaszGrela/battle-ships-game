@@ -193,7 +193,7 @@ starting a second instance:
 
 ```sh
 brew services list | grep mongodb
-brew services restart mongodb-community@6.0
+brew services restart mongodb-community@8.0
 ```
 
 Then run the tests directly if the existing instance is already reachable.
@@ -256,7 +256,7 @@ The standalone instance started through Homebrew is a separate service. It
 can be left running for future tests, or stopped when no longer needed:
 
 ```sh
-brew services stop mongodb-community@6.0
+brew services stop mongodb-community@8.0
 ```
 
 A database that is not reachable fails the suite within a few seconds with
