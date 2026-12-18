@@ -67,6 +67,11 @@ export const factoryAttackCoordinateHandler = (
           ok: false,
           message: "Cell already attacked",
         });
+      } else if (isCellFailure(result)) {
+        callback?.({
+          ok: false,
+          message: "Invalid attack coordinate",
+        });
       } else {
         dataTampered(io, socket);
       }

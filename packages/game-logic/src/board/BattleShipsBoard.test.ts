@@ -1,3 +1,4 @@
+import { describe, it, expect, vi } from "vitest";
 import {
   TAttackResultSameCell,
   TCellStatus,
@@ -25,6 +26,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       const coords = { x: 1, y: 2 };
 
@@ -51,6 +54,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       board.placeShip(ship, { x: 1, y: 2 });
 
@@ -72,6 +77,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       board.placeShip(ship, { x: 1, y: 2 }, "vertical");
       const placedShip = board.getShipById(ship.id) as TPlacedShip;
@@ -91,6 +98,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       board.placeShip(ship, { x: 1, y: 2 });
       board.resolveAttack({ x: 4, y: 4 });
@@ -106,14 +115,17 @@ describe("BattleShipsBoard", () => {
   });
 
   describe("attacks and fleet destruction", () => {
-    it("marks empty cells as misses and reports out-of-bounds attacks as misses", () => {
+    it("marks empty cells as misses and rejects out-of-bounds or malformed attacks", () => {
       const board = new BattleShipsBoard(4);
 
       expect(board.resolveAttack({ x: 1, y: 1 })).toBe(0);
       expect(board.getCell(1, 1)).toBe(0);
       expect(board.resolveAttack({ x: 1, y: 1 })).toBe(0);
-      expect(board.resolveAttack({ x: -1, y: 1 })).toBe(0);
-      expect(board.resolveAttack({ x: 4, y: 1 })).toBe(0);
+      expect(board.resolveAttack({ x: -1, y: 1 })).toBe(-101);
+      expect(board.resolveAttack({ x: 4, y: 1 })).toBe(-101);
+      expect(board.resolveAttack({ x: 1.5, y: 1 })).toBe(-101);
+      expect(board.resolveAttack({ x: 1, y: 4 })).toBe(-102);
+      expect(board.resolveAttack({ x: 1, y: Number.NaN })).toBe(-102);
     });
 
     it("records ship hits, sinks the ship, and marks the whole ship destroyed", () => {
@@ -123,6 +135,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       board.placeShip(ship, { x: 1, y: 2 }, "horizontal");
 
@@ -156,12 +170,16 @@ describe("BattleShipsBoard", () => {
         size: 1,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 1 },
+        orientation: "horizontal",
       };
       const secondShip: TShip & { type: "pending"; id: TCellStatusShipId } = {
         id: 2,
         size: 1,
         type: "pending",
         placed: true,
+        coords: { x: 4, y: 4 },
+        orientation: "horizontal",
       };
       board.placeShip(firstShip, { x: 1, y: 1 });
       board.placeShip(secondShip, { x: 4, y: 4 });
@@ -183,6 +201,8 @@ describe("BattleShipsBoard", () => {
         size: 2,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       board.placeShip(ship, { x: 1, y: 2 }, "vertical");
       board.resolveAttack({ x: 1, y: 2 });
@@ -206,6 +226,8 @@ describe("BattleShipsBoard", () => {
       size: 2,
       type: "pending",
       placed: true,
+      coords: { x: 1, y: 2 },
+      orientation: "horizontal",
     };
 
     it.each([
@@ -228,6 +250,8 @@ describe("BattleShipsBoard", () => {
       size: 2,
       type: "pending",
       placed: true,
+      coords: { x: 1, y: 2 },
+      orientation: "horizontal",
     };
 
     it("distinguishes occupied start, occupied ship span, and blocked breathing space", () => {
@@ -299,6 +323,8 @@ describe("BattleShipsBoard", () => {
         size: 3,
         type: "pending",
         placed: true,
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
       };
       const coords = { x: 1, y: 2 };
       expect(board.isValidPlacement(coords, ship, "horizontal")).toBe(1);

@@ -106,12 +106,24 @@ export class BattleShipsBoard implements ISerializable {
     | TAttackResultSameCell
     | TCellStatusShipHit
     | TCellStatusShipDestroyed
-    | TCellStatusMiss {
+    | TCellStatusMiss
+    | TGetCellFailure {
     const miss: TCellStatusMiss = 0;
+    if (
+      typeof attackCoords?.x !== "number" ||
+      !Number.isInteger(attackCoords.x)
+    ) {
+      return -101;
+    }
+    if (
+      typeof attackCoords?.y !== "number" ||
+      !Number.isInteger(attackCoords.y)
+    ) {
+      return -102;
+    }
     const current = this.getCell(attackCoords.x, attackCoords.y);
     if (this.board.isCellFailure(current)) {
-      // miss
-      return miss;
+      return current;
     }
 
     if (isShipStatus(current)) {

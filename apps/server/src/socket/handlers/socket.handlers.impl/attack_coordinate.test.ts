@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EGamePhase, IPlayer, TCellStatusShipId, TShip } from "@repo/types";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
@@ -120,6 +120,29 @@ describe("attack_coordinate handler", () => {
       message: "Not your turn or game not active",
     });
 
+    expect(io._toSpy).not.toHaveBeenCalledWith(
+      "game_updated",
+      expect.anything(),
+    );
+  });
+
+  it("rejects malformed and out-of-bounds coordinates without changing the turn", () => {
+    const roomId = "attack-invalid-coordinate";
+    const room = createPlayingRoom(roomId);
+    createSessionsForRoom(roomId);
+
+    const io = createIo();
+    const socket = createSocket("owner");
+    const handler = factoryAttackCoordinateHandler(io, socket);
+    const callback = vi.fn();
+
+    handler({ x: -1, y: 0 }, callback);
+
+    expect(room.getTurn()).toBe("owner");
+    expect(callback).toHaveBeenCalledWith({
+      ok: false,
+      message: "Invalid attack coordinate",
+    });
     expect(io._toSpy).not.toHaveBeenCalledWith(
       "game_updated",
       expect.anything(),
