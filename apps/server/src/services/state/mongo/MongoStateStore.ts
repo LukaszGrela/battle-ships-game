@@ -93,6 +93,11 @@ export class MongoStateStore {
   #leaseValidUntilMs = 0;
   /** True once this instance owned the lease at least once. */
   #leaseAcquired = false;
+  /**
+   * Whether the deployment can run transactions. A standalone mongod cannot,
+   * and the snapshot is then written collection by collection.
+   */
+  #transactionsSupported: boolean | undefined;
 
   constructor(
     private readonly config: IMongoConfig,
@@ -187,6 +192,48 @@ export class MongoStateStore {
     await this.#client.connect();
     this.#connected = true;
     await this.ensureIndexes();
+    await this.#detectTransactionSupport();
+  }
+
+  /**
+   * Checks whether the deployment can run transactions: a replica set and a
+   * mongos can, a standalone mongod cannot.
+   *
+   * A standalone rejects every write in a session with "Transaction numbers
+   * are only allowed on a replica set member or mongos", so the snapshot has
+   * to be written without a transaction there.
+   */
+  async #detectTransactionSupport(): Promise<boolean> {
+    if (this.#transactionsSupported !== undefined) {
+      return this.#transactionsSupported;
+    }
+
+    let info: { setName?: string; msg?: string } | undefined;
+    try {
+      info = (await this.#db.admin().command({ hello: 1 })) as {
+        setName?: string;
+        msg?: string;
+      };
+    } catch {
+      try {
+        // Servers before 5.0 do not know "hello", they call it "isMaster".
+        info = (await this.#db.admin().command({ isMaster: 1 })) as {
+          setName?: string;
+          msg?: string;
+        };
+      } catch {
+        info = undefined;
+      }
+    }
+
+    const supported = Boolean(info?.setName) || info?.msg === "isdbgrid";
+    this.#transactionsSupported = supported;
+    if (!supported) {
+      console.warn(
+        "[mongo] the deployment does not support transactions, the snapshot is written collection by collection",
+      );
+    }
+    return supported;
   }
 
   async close(): Promise<void> {
@@ -418,45 +465,43 @@ export class MongoStateStore {
         claimedAt: now,
       }),
     );
-    const session = this.#client.startSession();
-    try {
-      await session.withTransaction(
-        async () => {
-          await this.#replaceCollection(
-            COLLECTION_NAMES.rooms,
-            rooms,
-            session,
-          );
-          await this.#replaceCollection(
-            COLLECTION_NAMES.sessions,
-            sessions,
-            session,
-          );
-          await this.#replaceCollection(
-            COLLECTION_NAMES.bots,
-            bots,
-            session,
-          );
-          await this.#replaceCollection(
-            COLLECTION_NAMES.stats,
-            stats,
-            session,
-          );
-          await this.#replaceCollection(
-            COLLECTION_NAMES.roomNames,
-            roomNames,
-            session,
-          );
-          await this.#upsertEventDocuments(events, session);
-          await this.#upsertPlayerDocuments(
-            await this.#buildPlayerDocuments(now),
-            session,
-          );
-        },
-        { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } },
+    const writeSnapshot = async (session?: ClientSession): Promise<void> => {
+      await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms, session);
+      await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions, session);
+      await this.#replaceCollection(COLLECTION_NAMES.bots, bots, session);
+      await this.#replaceCollection(COLLECTION_NAMES.stats, stats, session);
+      await this.#replaceCollection(
+        COLLECTION_NAMES.roomNames,
+        roomNames,
+        session,
       );
-    } finally {
-      await session.endSession();
+      await this.#upsertEventDocuments(events, session);
+      await this.#upsertPlayerDocuments(
+        await this.#buildPlayerDocuments(now, session),
+        session,
+      );
+    };
+
+    if (await this.#detectTransactionSupport()) {
+      const session = this.#client.startSession();
+      try {
+        await session.withTransaction(
+          async () => {
+            await writeSnapshot(session);
+          },
+          {
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" },
+          },
+        );
+      } finally {
+        await session.endSession();
+      }
+    } else {
+      // A standalone mongod cannot run transactions. The collections are then
+      // replaced one after the other, so a reader can see the snapshot
+      // halfway through the write.
+      await writeSnapshot();
     }
 
     for (const event of events) {
@@ -865,26 +910,40 @@ export class MongoStateStore {
     };
   }
 
-  async #buildPlayerDocuments(now: string): Promise<Document[]> {
+  async #buildPlayerDocuments(
+    now: string,
+    session?: ClientSession,
+  ): Promise<Document[]> {
+    // The reads have to run in the same session as the writes, otherwise they
+    // do not see the snapshot that is written right before them.
     const [statDocs, sessionDocs, shotDocs] = await Promise.all([
-      this.#db.collection(COLLECTION_NAMES.stats).find({}).toArray(),
-      this.#db.collection(COLLECTION_NAMES.sessions).find({}).toArray(),
+      this.#db
+        .collection(COLLECTION_NAMES.stats)
+        .find({}, session ? { session } : undefined)
+        .toArray(),
+      this.#db
+        .collection(COLLECTION_NAMES.sessions)
+        .find({}, session ? { session } : undefined)
+        .toArray(),
       this.#db
         .collection(COLLECTION_NAMES.events)
-        .aggregate([
-          { $match: { type: "attack" } },
-          {
-            $group: {
-              _id: "$playerId",
-              shots: { $sum: 1 },
-              hits: {
-                $sum: {
-                  $cond: [{ $eq: ["$result", "hit"] }, 1, 0],
+        .aggregate(
+          [
+            { $match: { type: "attack" } },
+            {
+              $group: {
+                _id: "$playerId",
+                shots: { $sum: 1 },
+                hits: {
+                  $sum: {
+                    $cond: [{ $eq: ["$result", "hit"] }, 1, 0],
+                  },
                 },
               },
             },
-          },
-        ])
+          ],
+          session ? { session } : undefined,
+        )
         .toArray(),
     ]);
 

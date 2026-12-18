@@ -178,6 +178,50 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     });
   });
 
+  it("writes the snapshot on a deployment with and without transactions", async () => {
+    // A standalone mongod rejects every write in a session with "Transaction
+    // numbers are only allowed on a replica set member or mongos", so the
+    // snapshot has to be written collection by collection there.
+    await expect(store.save(state)).resolves.toMatchObject({
+      rooms: 1,
+      sessions: 1,
+    });
+
+    const rooms = client.db(databaseName).collection("game_rooms");
+    await expect(rooms.findOne({ _id: "room-1" })).resolves.toMatchObject({
+      name: "Calm Sea",
+    });
+  });
+
+  it("writes the player documents in the same transaction as the snapshot", async (ctx) => {
+    const info = await client.db(databaseName).admin().command({ hello: 1 });
+    const transactional = Boolean(info.setName) || info.msg === "isdbgrid";
+    if (!transactional) {
+      // A standalone mongod cannot run transactions.
+      ctx.skip();
+      return;
+    }
+
+    await store.save(state);
+
+    // The player documents are built from the snapshot that is written right
+    // before them, so the reads have to run in the same transaction.
+    const players = client
+      .db(databaseName)
+      .collection<TPlayerCollectionDocument>("players");
+    await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
+      displayName: "Captain",
+      stats: {
+        gamesPlayed: 1,
+        wins: 1,
+        losses: 0,
+        forfeits: 0,
+        shots: 1,
+        hits: 1,
+      },
+    });
+  });
+
   it("merges one player across session, stats and events without bots", async () => {
     await store.save({
       rooms: [],

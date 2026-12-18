@@ -81,10 +81,16 @@ the whole story.
 mongod --dbpath /var/lib/mongodb --bind_ip 127.0.0.1 --port 27017 --replSet rs0
 ```
 
-A replica set is required. Snapshot saves use MongoDB transactions so rooms,
+A replica set is recommended. Snapshot saves use MongoDB transactions so rooms,
 sessions, bot state, statistics, room names and events are committed as one
 state snapshot. Start the replica set and initialize it with
 `mongosh --eval 'rs.initiate()'` before starting the application.
+
+A standalone `mongod` is also supported. It cannot run transactions, so the
+server detects this at startup and writes the snapshot collection by
+collection instead. The state is then still complete, but a reader can read it
+halfway through a save. The server logs a warning when it detects a
+deployment without transactions.
 
 ### 3.2 The database and the user
 
