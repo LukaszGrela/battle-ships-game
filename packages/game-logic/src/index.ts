@@ -11,5 +11,6 @@ export * from "./utils/seedRandom";
 export * from "./utils/stableHash";
 export * from "./utils/paddedArray";
 export * from "./utils/paddedGrid";
+export * from "./utils/getPirateyName";
 export * from "./utils/getShip";
 export * from "./constants";

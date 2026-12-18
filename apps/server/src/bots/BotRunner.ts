@@ -1,5 +1,5 @@
 import type { IPlayer, TBotDifficulty } from "@repo/types";
-import { getShortPirateName } from "../utils/getPirateyName";
+import { getShortPirateName } from "@repo/game-logic";
 import {
   BotPlayer,
   type IBotOptions,

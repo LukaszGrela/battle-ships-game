@@ -1,5 +1,5 @@
 import { IClientSession } from "@repo/types";
-import { getShortPirateName } from "../utils/getPirateyName";
+import { getShortPirateName } from "@repo/game-logic";
 
 export interface IClientSessionService {
   createSession: (

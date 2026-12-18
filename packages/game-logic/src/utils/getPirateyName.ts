@@ -1,4 +1,4 @@
-import { SeededRandom, seedRandom } from "@repo/game-logic";
+import { SeededRandom, seedRandom } from "./seedRandom";
 
 // ─── Data Pools ───────────────────────────────────────────────────────────────
 const TITLES = [
