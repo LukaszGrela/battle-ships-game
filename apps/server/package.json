@@ -7,11 +7,11 @@
     "build": "tsup && node scripts/deploy-package-json.js",
     "start": "node dist/main.js",
     "test": "vitest run",
-    "test:mongo": "MONGO_TEST_URI=${MONGO_TEST_URI:-mongodb://127.0.0.1:27018/battle_ships_state_test} vitest run src/services/state/mongo/MongoStateStore.test.ts",
+    "test:mongo": "MONGO_TEST_URI=${MONGO_TEST_URI:-mongodb://127.0.0.1:27017/battle_ships_state_test} vitest run src/services/state/mongo/",
     "check-types": "tsc --noEmit -p tsconfig.check.json",
     "migrate:state-to-mongo": "node --env-file-if-exists=.env --import tsx scripts/migrate-state-to-mongo.ts",
     "clean": "rm -rf dist",
-    "lint":"eslint \"**/*.ts\"",
+    "lint": "eslint \"**/*.ts\"",
     "prebuild": "pnpm clean"
   },
   "dependencies": {

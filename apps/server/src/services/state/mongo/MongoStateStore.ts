@@ -1,3 +1,7 @@
+/// <reference types="node" />
+// The MongoDB driver types are built on the Node.js type definitions. Without
+// them in the program, `MongoClientOptions` collapses into a type that
+// requires every socket option, so the options below would not compile.
 import type {
   IGameEventRecord,
   TGameEventType,
@@ -64,6 +68,19 @@ type TStringIdDocument = Document & { _id: string };
 const DEFAULT_BATTLE_LIMIT = 20;
 const DEFAULT_EVENT_LIMIT = 500;
 
+/**
+ * What the MongoDB deployment can do. A standalone mongod cannot run
+ * transactions, so the snapshot is written collection by collection there.
+ */
+export interface IMongoDeployment {
+  /** The topology of the deployment. */
+  topology: "replica-set" | "mongos" | "standalone";
+  /** The name of the replica set, when the deployment has one. */
+  setName?: string;
+  /** Whether the deployment can run transactions. */
+  transactions: boolean;
+}
+
 export interface IMongoStateStoreOptions {
   /**
    * Only one instance may write to the database at a time. A platform restart
@@ -94,10 +111,10 @@ export class MongoStateStore {
   /** True once this instance owned the lease at least once. */
   #leaseAcquired = false;
   /**
-   * Whether the deployment can run transactions. A standalone mongod cannot,
+   * What the deployment can do. A standalone mongod cannot run transactions,
    * and the snapshot is then written collection by collection.
    */
-  #transactionsSupported: boolean | undefined;
+  #deployment: IMongoDeployment | undefined;
 
   constructor(
     private readonly config: IMongoConfig,
@@ -192,20 +209,20 @@ export class MongoStateStore {
     await this.#client.connect();
     this.#connected = true;
     await this.ensureIndexes();
-    await this.#detectTransactionSupport();
+    await this.#detectDeployment();
   }
 
   /**
-   * Checks whether the deployment can run transactions: a replica set and a
-   * mongos can, a standalone mongod cannot.
+   * Reads what the deployment can do: a replica set and a mongos can run
+   * transactions, a standalone mongod cannot.
    *
    * A standalone rejects every write in a session with "Transaction numbers
    * are only allowed on a replica set member or mongos", so the snapshot has
    * to be written without a transaction there.
    */
-  async #detectTransactionSupport(): Promise<boolean> {
-    if (this.#transactionsSupported !== undefined) {
-      return this.#transactionsSupported;
+  async #detectDeployment(): Promise<IMongoDeployment> {
+    if (this.#deployment) {
+      return this.#deployment;
     }
 
     let info: { setName?: string; msg?: string } | undefined;
@@ -226,14 +243,29 @@ export class MongoStateStore {
       }
     }
 
-    const supported = Boolean(info?.setName) || info?.msg === "isdbgrid";
-    this.#transactionsSupported = supported;
-    if (!supported) {
+    const setName = info?.setName;
+    const isMongos = info?.msg === "isdbgrid";
+    const deployment: IMongoDeployment = {
+      topology: isMongos ? "mongos" : setName ? "replica-set" : "standalone",
+      ...(setName ? { setName } : {}),
+      transactions: Boolean(setName) || isMongos,
+    };
+    this.#deployment = deployment;
+    if (!deployment.transactions) {
       console.warn(
         "[mongo] the deployment does not support transactions, the snapshot is written collection by collection",
       );
     }
-    return supported;
+    return deployment;
+  }
+
+  /**
+   * What the deployment can do, as far as the server could tell it. It is
+   * known after the first connection, and it is what the health probe
+   * reports.
+   */
+  get deployment(): IMongoDeployment | undefined {
+    return this.#deployment;
   }
 
   async close(): Promise<void> {
@@ -467,7 +499,11 @@ export class MongoStateStore {
     );
     const writeSnapshot = async (session?: ClientSession): Promise<void> => {
       await this.#replaceCollection(COLLECTION_NAMES.rooms, rooms, session);
-      await this.#replaceCollection(COLLECTION_NAMES.sessions, sessions, session);
+      await this.#replaceCollection(
+        COLLECTION_NAMES.sessions,
+        sessions,
+        session,
+      );
       await this.#replaceCollection(COLLECTION_NAMES.bots, bots, session);
       await this.#replaceCollection(COLLECTION_NAMES.stats, stats, session);
       await this.#replaceCollection(
@@ -482,7 +518,7 @@ export class MongoStateStore {
       );
     };
 
-    if (await this.#detectTransactionSupport()) {
+    if ((await this.#detectDeployment()).transactions) {
       const session = this.#client.startSession();
       try {
         await session.withTransaction(

@@ -330,12 +330,18 @@ export function createGameServer({
       }
       const startedAt = Date.now();
       const connected = await mongoStore.ping();
+      // The deployment tells whether the snapshot can be written in one
+      // transaction, so the operator does not have to guess it.
+      const deployment = mongoStore.deployment;
 
       return {
         enabled: true,
         connected,
         latencyMs: Date.now() - startedAt,
         database: mongoConfig?.databaseName,
+        topology: deployment?.topology,
+        replicaSet: deployment?.setName,
+        transactions: deployment?.transactions,
       };
     },
     save: async () => {

@@ -5,6 +5,7 @@ import {
   isStatePersistenceEnabled,
 } from "../../config/state";
 import type { IStateSaveResult } from "./types";
+import type { IMongoDeployment } from "./mongo/MongoStateStore";
 import type { TServerRestartReason } from "@repo/types";
 
 /** Undocumented admin route: only reachable with the shared token. */
@@ -29,6 +30,12 @@ export interface IMongoHealthStatus {
   latencyMs?: number;
   database?: string;
   error?: string;
+  /** The topology of the database: a replica set, a mongos or a standalone. */
+  topology?: IMongoDeployment["topology"];
+  /** The name of the replica set, when the database has one. */
+  replicaSet?: string;
+  /** Whether the database can run transactions. */
+  transactions?: boolean;
 }
 
 export interface IStateHttpContext {

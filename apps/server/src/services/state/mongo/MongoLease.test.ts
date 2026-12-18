@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { MongoClient } from "mongodb";
 import type { Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, beforeEach } from "vitest";
@@ -11,17 +12,27 @@ const testEnv = (
 ).process?.env;
 const mongoUri =
   testEnv?.MONGO_TEST_URI ??
-  "mongodb://127.0.0.1:27018/battle_ships_state_test";
+  "mongodb://127.0.0.1:27017/battle_ships_state_test";
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
 
 const COLLECTION = "app_lease_test";
 
 describe.skipIf(!hasMongoTestUri)("MongoLease integration", () => {
-  const client = new MongoClient(mongoUri);
+  // A short timeout, so a MongoDB that is not running fails fast instead of
+  // hanging the hook until it times out.
+  const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 5_000 });
   let db: Db;
 
   beforeAll(async () => {
-    await client.connect();
+    try {
+      await client.connect();
+      await client.db("admin").admin().command({ ping: 1 });
+    } catch (error) {
+      throw new Error(
+        `MongoDB is not reachable at ${mongoUri}. Start a local mongod or point MONGO_TEST_URI at a running instance.`,
+        { cause: error },
+      );
+    }
     db = client.db();
     await db.collection(COLLECTION).deleteMany({});
   });

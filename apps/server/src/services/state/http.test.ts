@@ -111,6 +111,28 @@ describe("services/state/http", () => {
     });
   });
 
+  it("reports the topology of the database in the health probe", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: true,
+        database: "battle_ships_state",
+        topology: "replica-set",
+        replicaSet: "rs0",
+        transactions: true,
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).mongo).toMatchObject({
+      topology: "replica-set",
+      replicaSet: "rs0",
+      transactions: true,
+    });
+  });
+
   it("answers with 503 when the database is unreachable", async () => {
     const { handler } = createHandler({
       getMongoStatus: async () => ({

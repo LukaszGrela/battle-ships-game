@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { MongoClient } from "mongodb";
 import {
   afterAll,
@@ -19,12 +20,20 @@ const testEnv = (
 ).process?.env;
 const mongoUri =
   testEnv?.MONGO_TEST_URI ??
-  "mongodb://127.0.0.1:27018/battle_ships_state_test";
+  "mongodb://127.0.0.1:27017/battle_ships_state_test";
 const hasMongoTestUri = testEnv?.MONGO_TEST_URI !== undefined;
-const client = new MongoClient(mongoUri);
+// A short timeout, so a MongoDB that is not running fails fast instead of
+// hanging the hook until it times out.
+const client = new MongoClient(mongoUri, {
+  serverSelectionTimeoutMS: 5_000,
+});
 type TSessionCollectionDocument = {
   _id: string;
   playerId: string;
+};
+type TRoomCollectionDocument = {
+  _id: string;
+  name: string;
 };
 type TExpiringDocument = {
   _id: string;
@@ -107,7 +116,15 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
   let store: MongoStateStore;
 
   beforeAll(async () => {
-    await client.connect();
+    try {
+      await client.connect();
+      await client.db("admin").admin().command({ ping: 1 });
+    } catch (error) {
+      throw new Error(
+        `MongoDB is not reachable at ${mongoUri}. Start a local mongod or point MONGO_TEST_URI at a running instance.`,
+        { cause: error },
+      );
+    }
   });
 
   afterAll(async () => {
@@ -187,10 +204,36 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       sessions: 1,
     });
 
-    const rooms = client.db(databaseName).collection("game_rooms");
+    const rooms = client
+      .db(databaseName)
+      .collection<TRoomCollectionDocument>("game_rooms");
     await expect(rooms.findOne({ _id: "room-1" })).resolves.toMatchObject({
       name: "Calm Sea",
     });
+  });
+
+  it("reports the topology of the deployment", async () => {
+    const info = (await client
+      .db(databaseName)
+      .admin()
+      .command({ hello: 1 })) as {
+      setName?: string;
+      msg?: string;
+    };
+    const expected =
+      info.msg === "isdbgrid"
+        ? "mongos"
+        : info.setName
+          ? "replica-set"
+          : "standalone";
+
+    await store.ping();
+
+    expect(store.deployment?.topology).toBe(expected);
+    expect(store.deployment?.transactions).toBe(expected !== "standalone");
+    if (info.setName) {
+      expect(store.deployment?.setName).toBe(info.setName);
+    }
   });
 
   it("writes the player documents in the same transaction as the snapshot", async (ctx) => {

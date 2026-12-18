@@ -21,7 +21,7 @@ app into the environment variable `APP_CONFIG`:
 ```
 
 The password is **not** part of `APP_CONFIG`. It is set in the admin console
-(*Application information → MongoDB → Change password*) and has to be handed to
+(_Application information → MongoDB → Change password_) and has to be handed to
 the app as a separate environment variable.
 
 The server builds the connection string the way the platform documentation
@@ -36,20 +36,20 @@ characters works as well.
 
 ## 2. Environment on the platform
 
-| Variable                          | Required | Meaning                                                                |
-| --------------------------------- | -------- | ---------------------------------------------------------------------- |
-| `APP_CONFIG`                      | yes      | Injected by EvenNode; holds the MongoDB user, host and database name    |
-| `MONGO_PASSWORD`                  | yes      | MongoDB password set in the admin console                              |
-| `EVENNODE_MONGO_PASSWORD`         | no       | Alternative name for the password; used when `MONGO_PASSWORD` is unset  |
-| `NODE_ENV`                        | yes      | `production` on the platform                                           |
-| `SESSION_SECRET`                  | yes      | Secret for the session cookies                                         |
-| `PORT`                            | yes      | Injected by EvenNode; the server has to listen on it                   |
-| `ALLOWED_ORIGINS`                 | yes      | Comma-separated list of allowed browser origins                        |
-| `STATE_SAVE_TOKEN`                | no       | Token for the admin routes (`/admin/save`)                             |
-| `STATE_ALERT_WEBHOOK_URL`         | no       | Target of the alert webhook                                            |
-| `MONGO_LEASE_ENABLED`             | no       | `false` switches the write lease off (default: on)                     |
-| `MONGO_LEASE_TTL_MS`              | no       | Lifetime of the lease without a renewal (default: `30000`)             |
-| `MONGO_LEASE_RENEW_MS`            | no       | How often the lease is renewed (default: `10000`)                      |
+| Variable                  | Required | Meaning                                                                |
+| ------------------------- | -------- | ---------------------------------------------------------------------- |
+| `APP_CONFIG`              | yes      | Injected by EvenNode; holds the MongoDB user, host and database name   |
+| `MONGO_PASSWORD`          | yes      | MongoDB password set in the admin console                              |
+| `EVENNODE_MONGO_PASSWORD` | no       | Alternative name for the password; used when `MONGO_PASSWORD` is unset |
+| `NODE_ENV`                | yes      | `production` on the platform                                           |
+| `SESSION_SECRET`          | yes      | Secret for the session cookies                                         |
+| `PORT`                    | yes      | Injected by EvenNode; the server has to listen on it                   |
+| `ALLOWED_ORIGINS`         | yes      | Comma-separated list of allowed browser origins                        |
+| `STATE_SAVE_TOKEN`        | no       | Token for the admin routes (`/admin/save`)                             |
+| `STATE_ALERT_WEBHOOK_URL` | no       | Target of the alert webhook                                            |
+| `MONGO_LEASE_ENABLED`     | no       | `false` switches the write lease off (default: on)                     |
+| `MONGO_LEASE_TTL_MS`      | no       | Lifetime of the lease without a renewal (default: `30000`)             |
+| `MONGO_LEASE_RENEW_MS`    | no       | How often the lease is renewed (default: `10000`)                      |
 
 `MONGO_URI` and `MONGO_DB_NAME` are not needed on the platform: `MONGO_URI`
 wins over `APP_CONFIG` when it is set, so it should stay unset there.
@@ -139,17 +139,17 @@ one instance may be started at a time.
 
 ## 5. Health probes and metrics
 
-| Route       | Meaning                                                                   |
-| ----------- | ------------------------------------------------------------------------- |
-| `/health`   | The process is alive                                                       |
-| `/ready`    | The state was restored and the instance owns the lease                     |
-| `/metrics`  | Prometheus metrics (state, MongoDB, saves, alerts)                         |
-| `/admin/save` | Writes a snapshot by hand - needs `STATE_SAVE_TOKEN`                     |
+| Route         | Meaning                                                |
+| ------------- | ------------------------------------------------------ |
+| `/health`     | The process is alive                                   |
+| `/ready`      | The state was restored and the instance owns the lease |
+| `/metrics`    | Prometheus metrics (state, MongoDB, saves, alerts)     |
+| `/admin/save` | Writes a snapshot by hand - needs `STATE_SAVE_TOKEN`   |
 
 ## 6. Checklist for the admin console
 
-1. Set the MongoDB password (*Application information → MongoDB → Change
-   password*) and put the same value into `MONGO_PASSWORD`.
+1. Set the MongoDB password (_Application information → MongoDB → Change
+   password_) and put the same value into `MONGO_PASSWORD`.
 2. Set `NODE_ENV=production`, `SESSION_SECRET` and `ALLOWED_ORIGINS`.
 3. Deploy the built `apps/server/dist` folder.
 4. Check the log: `[mongo] write lease acquired` means that the instance is the
@@ -157,10 +157,10 @@ one instance may be started at a time.
 
 ## 7. Troubleshooting
 
-| Symptom                                             | Cause and solution                                                                                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `MONGO_PASSWORD is required`                        | The password of the MongoDB instance is missing in the environment of the app.                                           |
-| `APP_CONFIG is not valid JSON`                      | The environment variable was overwritten - check the configuration of the app.                                          |
-| The instance waits for the lease forever             | Another instance of the app is running and holds the lease. It is the writer - the waiting one only serves `/health`.    |
-| The app starts without a database                   | Neither `MONGO_URI` nor `APP_CONFIG` is set, so the server fell back to the file backend.                               |
-| `state.save.failing` alert                          | The database was not reachable for three saves in a row - see `docs/operations.md`.                                       |
+| Symptom                                  | Cause and solution                                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `MONGO_PASSWORD is required`             | The password of the MongoDB instance is missing in the environment of the app.                                        |
+| `APP_CONFIG is not valid JSON`           | The environment variable was overwritten - check the configuration of the app.                                        |
+| The instance waits for the lease forever | Another instance of the app is running and holds the lease. It is the writer - the waiting one only serves `/health`. |
+| The app starts without a database        | Neither `MONGO_URI` nor `APP_CONFIG` is set, so the server fell back to the file backend.                             |
+| `state.save.failing` alert               | The database was not reachable for three saves in a row - see `docs/operations.md`.                                   |

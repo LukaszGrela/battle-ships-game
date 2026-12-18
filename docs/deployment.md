@@ -40,11 +40,11 @@ Only one instance may write the state. The lease in the collection
 `app_lease` decides which one it is - see [`evennode.md`](./evennode.md) for
 the whole story.
 
-| Variable              | Default | Meaning                                                        |
-| --------------------- | ------- | -------------------------------------------------------------- |
-| `MONGO_LEASE_ENABLED` | `true`  | `false` switches the write lease off                            |
-| `MONGO_LEASE_TTL_MS`  | `30000` | Lifetime of the lease without a renewal                         |
-| `MONGO_LEASE_RENEW_MS`| `10000` | How often the lease is renewed and checked                     |
+| Variable               | Default | Meaning                                    |
+| ---------------------- | ------- | ------------------------------------------ |
+| `MONGO_LEASE_ENABLED`  | `true`  | `false` switches the write lease off       |
+| `MONGO_LEASE_TTL_MS`   | `30000` | Lifetime of the lease without a renewal    |
+| `MONGO_LEASE_RENEW_MS` | `10000` | How often the lease is renewed and checked |
 
 ### Fault tolerance and observability
 
@@ -91,6 +91,15 @@ server detects this at startup and writes the snapshot collection by
 collection instead. The state is then still complete, but a reader can read it
 halfway through a save. The server logs a warning when it detects a
 deployment without transactions.
+
+The detected topology is visible in the health probe: `mongo.topology` is
+`replica-set`, `mongos` or `standalone`, `mongo.transactions` tells whether
+the snapshot can be written in one transaction, and `mongo.replicaSet` names
+the set.
+
+```sh
+curl -fsS http://127.0.0.1:3101/health | jq .mongo
+```
 
 ### 3.2 The database and the user
 
@@ -159,6 +168,100 @@ A dump of the database is a snapshot of the rooms at dump time — the file
 snapshot is the only thing that is written on every move, so back up both
 while the file backend is still in use.
 
+### 3.5 The MongoDB integration tests
+
+The integration tests of `apps/server` need a running MongoDB. They are
+skipped without `MONGO_TEST_URI`, so a plain `pnpm test` stays green on a
+machine without a database.
+
+```sh
+# a local database for the tests
+mongod --dbpath /tmp/mongodb-data --port 27017 --bind_ip 127.0.0.1 --logpath /tmp/mongodb.log --fork
+```
+
+On macOS the `mongod` of Homebrew needs an OpenSSL configuration without
+the legacy provider, otherwise the process exits with an SSL error:
+
+```sh
+printf '[ req ]\ndistinguished_name = req_dn\n[ req_dn ]\n' > /tmp/openssl.cnf
+OPENSSL_CONF=/tmp/openssl.cnf mongod --dbpath /tmp/mongodb-data --port 27017 --bind_ip 127.0.0.1 --logpath /tmp/mongodb.log --fork
+```
+
+If `mongod` exits with code `48`, port `27017` is already in use. Check for
+and, if needed, stop or restart the existing Homebrew service instead of
+starting a second instance:
+
+```sh
+brew services list | grep mongodb
+brew services restart mongodb-community@6.0
+```
+
+Then run the tests directly if the existing instance is already reachable.
+Running another `mongod --dbpath /tmp/mongodb-data ...` command is not needed
+in that case.
+
+The tests run against that instance:
+
+```sh
+cd apps/server && pnpm test:mongo
+```
+
+`MONGO_TEST_URI` points the tests at another instance, for example at a
+replica set, where the transactional snapshot path is used:
+
+```sh
+MONGO_TEST_URI="mongodb://127.0.0.1:27019/battle_ships_state_test?replicaSet=rs0" \
+  pnpm vitest run src/services/state/mongo/
+```
+
+To start a local single-node replica set on macOS:
+
+```sh
+mkdir -p /tmp/mongodb-rs-data
+printf '[ req ]\ndistinguished_name = req_dn\n[ req_dn ]\n' > /tmp/openssl-rs.cnf
+
+OPENSSL_CONF=/tmp/openssl-rs.cnf mongod \
+  --dbpath /tmp/mongodb-rs-data \
+  --port 27019 \
+  --bind_ip 127.0.0.1 \
+  --replSet rs0 \
+  --logpath /tmp/mongodb-rs.log \
+  --fork
+
+mongosh 'mongodb://127.0.0.1:27019/admin?directConnection=true' --quiet --eval '
+  try {
+    rs.initiate({
+      _id: "rs0",
+      members: [{ _id: 0, host: "127.0.0.1:27019" }]
+    })
+  } catch (error) {
+    if (error.codeName !== "AlreadyInitialized") throw error
+  }
+'
+
+cd apps/server
+MONGO_TEST_URI="mongodb://127.0.0.1:27019/battle_ships_state_test?replicaSet=rs0" \
+  pnpm test:mongo
+```
+
+To stop and remove the temporary replica-set instance:
+
+```sh
+mongod --dbpath /tmp/mongodb-rs-data --shutdown
+rm -rf /tmp/mongodb-rs-data
+rm -f /tmp/mongodb-rs.log /tmp/openssl-rs.cnf
+```
+
+The standalone instance started through Homebrew is a separate service. It
+can be left running for future tests, or stopped when no longer needed:
+
+```sh
+brew services stop mongodb-community@6.0
+```
+
+A database that is not reachable fails the suite within a few seconds with
+the address it tried, instead of waiting for the connection timeout.
+
 ## 4. systemd unit
 
 ```ini
@@ -210,7 +313,11 @@ curl -fsS http://127.0.0.1:3101/metrics  # Prometheus scrape
 
 - **liveness** — `/health`. Restart the process when it stops answering.
   A degraded MongoDB also answers `503` here, so use `/ready` and not
-  `/health` to decide whether the instance should receive traffic.
+  `/health` to decide whether the instance should receive traffic. The
+  `mongo` part of the body names the deployment as well: `topology`
+  (`replica-set`, `mongos` or `standalone`), `replicaSet` and
+  `transactions` (`false` on a standalone, where the snapshot is written
+  collection by collection).
 - **readiness** — `/ready`. A load balancer removes the instance while it
   answers `503`, so a server that is still restoring its state never
   receives a player. The body names the reason: `restoring`,
