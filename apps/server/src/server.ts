@@ -497,6 +497,10 @@ export function createGameServer({
     ready,
     /** Snapshot location, `undefined` when persistence is off. */
     stateFilePath: stateService?.filePath,
+    /** Human-readable state backend for startup logs. */
+    stateBackend: mongoStore
+      ? `MongoDB (${mongoConfig?.databaseName})`
+      : stateService?.filePath,
     /** Writes a snapshot now. Used by the shutdown hook and the admin route. */
     saveState: async () => {
       if (!stateService) {

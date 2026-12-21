@@ -37,8 +37,15 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
     }
   });
 
-const { httpServer, io, ready, stateFilePath, saveState, getVersion, close } =
-  createGameServer({
+const {
+  httpServer,
+  io,
+  ready,
+  stateBackend,
+  saveState,
+  getVersion,
+  close,
+} = createGameServer({
     instrumentAdminUi: isDev(),
     logger: isDev() ? { warn: console.warn } : undefined,
     allowedOrigins: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : undefined,
@@ -54,7 +61,7 @@ const { httpServer, io, ready, stateFilePath, saveState, getVersion, close } =
 void ready.then((report) => {
   if (report.restored) {
     console.log(
-      `State restored from ${stateFilePath} (saved ${report.savedAt}):`,
+      `State restored from ${stateBackend ?? "memory"} (saved ${report.savedAt}):`,
       `${report.rooms.length} room(s),`,
       `${report.sessions} session(s),`,
       `${report.gameStats} result(s)`,
@@ -75,8 +82,8 @@ httpServer.listen(PORT, "0.0.0.0", async () => {
     "version:",
     await getVersion(),
   );
-  if (stateFilePath) {
-    console.log("State persistence:", stateFilePath);
+  if (stateBackend) {
+    console.log("State persistence:", stateBackend);
   }
   if (!isDev()) {
     console.log("process.env.ALLOWED_ORIGINS:", process.env.ALLOWED_ORIGINS);
