@@ -885,6 +885,7 @@ export class MongoStateStore {
       battleIndex: document.battleIndex,
       finishedAt: document.finishedAt,
       byForfeit: document.byForfeit,
+      replayAvailable: false,
       players: document.players.map((player) => ({
         id: player.id,
         name: player.name,

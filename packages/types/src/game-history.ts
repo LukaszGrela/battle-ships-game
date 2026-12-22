@@ -56,5 +56,7 @@ export interface IGameHistoryEntry {
   battleIndex: number;
   finishedAt: string;
   byForfeit: boolean;
+  /** Whether at least one event log entry is currently available to replay. */
+  replayAvailable: boolean;
   players: IGameHistoryPlayer[];
 }

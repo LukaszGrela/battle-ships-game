@@ -80,13 +80,21 @@ export const GameHistoryContainer: FC<{ className?: string }> = ({
                 ))}
               </ul>
 
-              <button
-                type="button"
-                className={styles.replayButton}
-                onClick={() => void loadReplay(entry.id)}
-              >
-                Replay
-              </button>
+              {entry.replayAvailable ? (
+                <button
+                  type="button"
+                  className={styles.replayButton}
+                  onClick={() => void loadReplay(entry.id)}
+                >
+                  Replay
+                </button>
+              ) : (
+                <ol className={styles.events}>
+                  <li className={styles.event}>
+                    The log of this battle is no longer on record.
+                  </li>
+                </ol>
+              )}
 
               {selectedGameId === entry.id && (
                 <ol className={styles.events} aria-label="Replay of the battle">

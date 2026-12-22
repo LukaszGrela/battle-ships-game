@@ -43,6 +43,7 @@ const entries = [
       { id: "player-2", name: "Rival", result: "lost" as const },
     ],
     meta: {},
+    replayAvailable: true,
   },
 ];
 

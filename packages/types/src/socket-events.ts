@@ -72,6 +72,8 @@ export interface IClientToServerEvents {
   /**
    * History of the finished battles, newest first. The numbers come from the
    * database when MongoDB is enabled, otherwise from the in-memory statistics.
+   * Each battle includes `replayAvailable`, derived from the current event log,
+   * so the client can render replay controls without probing expired entries.
    * @param callback the battles, empty when there is no battle yet
    */
   get_game_history: (callback: (entries: IGameHistoryEntry[]) => void) => void;

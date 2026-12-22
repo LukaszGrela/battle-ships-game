@@ -19,6 +19,7 @@ const toHistoryEntry = (record: IFinishedGameRecord): IGameHistoryEntry => ({
   battleIndex: record.battleIndex,
   finishedAt: record.finishedAt,
   byForfeit: record.byForfeit,
+  replayAvailable: false,
   players: record.players.map((player) => ({
     id: player.id,
     name: player.name,

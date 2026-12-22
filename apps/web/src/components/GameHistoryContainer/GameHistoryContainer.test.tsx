@@ -31,6 +31,7 @@ const entries = [
       { id: "player-2", name: "Rival", result: "lost" as const },
     ],
     meta: {},
+    replayAvailable: true,
   },
 ];
 
@@ -100,5 +101,20 @@ describe("GameHistoryContainer", () => {
     expect(socketMock.emitWithAck).toHaveBeenCalledWith("get_game_replay", {
       gameId: "room-1#0",
     });
+  });
+
+  it("does not render a replay button when replay data is unavailable", async () => {
+    socketMock.emitWithAck.mockResolvedValue([
+      { ...entries[0], replayAvailable: false },
+    ]);
+
+    render(<GameHistoryContainer />);
+
+    await screen.findByText("Calm Sea");
+    expect(
+      screen.queryByRole("button", { name: "Replay" }),
+    ).not.toBeInTheDocument();
+
+    await screen.findByText("The log of this battle is no longer on record.");
   });
 });
