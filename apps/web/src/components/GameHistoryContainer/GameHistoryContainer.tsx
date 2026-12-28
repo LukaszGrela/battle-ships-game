@@ -111,7 +111,7 @@ const BattleEntry: FC<{
         </button>
       ) : (
         <ol className={styles.events}>
-          <li className={styles.event}>
+          <li className={styles.noRecords}>
             The log of this battle is no longer on record.
           </li>
         </ol>
@@ -238,7 +238,7 @@ const ReplayOfTheBattle: FC<{
           );
         })
       ) : (
-        <li className={styles.event}>
+        <li className={styles.noRecords}>
           The log of this battle is no longer on record.
         </li>
       )}

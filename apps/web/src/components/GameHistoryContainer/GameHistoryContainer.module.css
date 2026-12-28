@@ -115,6 +115,14 @@
   font-size: var(--font-size-small);
   color: var(--pirates-palette-10);
 }
+.noRecords {
+  display: grid;
+  grid-template-columns: auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--font-size-small);
+  color: var(--pirates-palette-10);
+}
 
 .eventSequence {
   display: inline-grid;
