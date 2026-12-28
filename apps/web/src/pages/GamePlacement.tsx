@@ -206,7 +206,7 @@ export const GamePlacement: FC = () => {
         });
       }
     },
-    [availableShips, setAvailableShips],
+    [availableShips, setAvailableShips, setError],
   );
 
   const placeShipHandler = useCallback(
