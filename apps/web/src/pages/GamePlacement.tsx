@@ -148,6 +148,7 @@ export const GamePlacement: FC = () => {
             })
           | undefined;
         if (selection) {
+          setError("");
           if (selection.placed) {
             setOrientationChange(selection.orientation);
           }
@@ -279,6 +280,7 @@ export const GamePlacement: FC = () => {
                   }
                 }
               });
+              setError("");
             } else {
               if (selection.placed) {
                 // restore previous location
