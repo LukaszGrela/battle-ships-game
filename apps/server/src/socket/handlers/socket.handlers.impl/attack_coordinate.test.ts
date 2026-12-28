@@ -149,6 +149,30 @@ describe("attack_coordinate handler", () => {
     );
   });
 
+  it("reports the destroyed ship from the opponent fleet", () => {
+    const roomId = "attack-destroyed-opponent-ship";
+    const room = createPlayingRoom(roomId);
+    createSessionsForRoom(roomId);
+
+    expect(room.attack("owner", { x: 0, y: 8 })).toBe(105);
+    expect(room.attack("opponent", { x: 9, y: 9 })).toBe(0);
+
+    const identifyShip = vi.spyOn(room, "identifyShip");
+    const io = createIo();
+    const socket = createSocket("owner");
+    const handler = factoryAttackCoordinateHandler(io, socket);
+    const callback = vi.fn();
+
+    handler({ x: 1, y: 8 }, callback);
+
+    expect(identifyShip).toHaveBeenCalledWith("opponent", 1005);
+    expect(callback).toHaveBeenCalledWith({
+      ok: true,
+      status: 1005,
+      size: 2,
+    });
+  });
+
   it("finishes the match when the enemy fleet is sunk", () => {
     const roomId = "attack-finish";
     const room = createPlayingRoom(roomId);
