@@ -20,6 +20,14 @@ const toHistoryEntry = (record: IFinishedGameRecord): IGameHistoryEntry => ({
   finishedAt: record.finishedAt,
   byForfeit: record.byForfeit,
   replayAvailable: false,
+  firstBloodPlayerId:
+    typeof record.meta.firstBloodPlayerId === "string"
+      ? record.meta.firstBloodPlayerId
+      : null,
+  firstKillPlayerId:
+    typeof record.meta.firstKillPlayerId === "string"
+      ? record.meta.firstKillPlayerId
+      : null,
   players: record.players.map((player) => ({
     id: player.id,
     name: player.name,

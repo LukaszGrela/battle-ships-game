@@ -26,6 +26,8 @@ const entries = [
     battleIndex: 0,
     finishedAt: "2026-01-01T10:00:00.000Z",
     byForfeit: false,
+    firstBloodPlayerId: "player-1",
+    firstKillPlayerId: "player-1",
     players: [
       { id: "player-1", name: "Captain", result: "win" as const },
       { id: "player-2", name: "Rival", result: "lost" as const },
@@ -94,6 +96,8 @@ describe("GameHistoryContainer", () => {
 
     expect(await screen.findByText("Calm Sea")).toBeInTheDocument();
     expect(screen.getByText("Captain")).toBeInTheDocument();
+    expect(screen.getByText("First blood")).toBeInTheDocument();
+    expect(screen.getByText("First kill")).toBeInTheDocument();
     expect(screen.getByText("Victory")).toBeInTheDocument();
     expect(screen.getByText("Defeat")).toBeInTheDocument();
     expect(socketMock.emitWithAck).toHaveBeenCalledWith("get_game_history");
@@ -118,7 +122,9 @@ describe("GameHistoryContainer", () => {
 
     render(<GameHistoryContainer />);
 
-    const replayButton = await screen.findByRole("button", { name: "Replay" });
+    const replayButton = await screen.findByRole("button", {
+      name: "Show Replay",
+    });
     await userEvent.click(replayButton);
 
     expect(
@@ -126,12 +132,12 @@ describe("GameHistoryContainer", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("B3")).toHaveLength(2);
     expect(screen.getByText("Struck")).toBeInTheDocument();
-    expect(screen.getByText("First blood")).toBeInTheDocument();
+    expect(screen.getAllByText("First blood")).toHaveLength(2);
     expect(
       screen.getByText("Captain sent Rival's Brig to Davy Jones"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Scuttled")).toBeInTheDocument();
-    expect(screen.getByText("First kill")).toBeInTheDocument();
+    expect(screen.getByText("Sunk")).toBeInTheDocument();
+    expect(screen.getAllByText("First kill")).toHaveLength(2);
     expect(socketMock.emitWithAck).toHaveBeenCalledWith("get_game_replay", {
       gameId: "room-1#0",
     });

@@ -93,7 +93,15 @@ const BattleEntry: FC<{
       <ul className={styles.players}>
         {entry.players.map((player) => (
           <li key={player.id} className={styles.player}>
-            <span className={styles.playerName}>{player.name}</span>
+            <span className={styles.playerDetails}>
+              <span className={styles.playerName}>{player.name}</span>
+              {entry.firstBloodPlayerId === player.id && (
+                <span className={styles.milestoneBadge}>First blood</span>
+              )}
+              {entry.firstKillPlayerId === player.id && (
+                <span className={styles.milestoneBadge}>First kill</span>
+              )}
+            </span>
             <span className={styles.result}>
               {player.result === "win" ? "Victory" : "Defeat"}
             </span>

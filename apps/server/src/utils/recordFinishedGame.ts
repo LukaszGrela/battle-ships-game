@@ -48,6 +48,8 @@ export const recordFinishedGame = (
     meta: {
       winnerId: summary.winnerId,
       loserId: summary.loserId ?? null,
+      firstBloodPlayerId: summary.firstBloodPlayerId,
+      firstKillPlayerId: summary.firstKillPlayerId,
     },
   });
 

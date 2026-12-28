@@ -531,6 +531,8 @@ describe("WarRoom", () => {
       expect(events.find((event) => event.type === "attack")?.metadata.firstBlood).toBe(
         true,
       );
+      expect(room.getFirstBloodPlayerId()).toBe("owner");
+      expect(room.getFirstKillPlayerId()).toBe("owner");
     });
 
     it("does not record a shot that never reached the board", () => {

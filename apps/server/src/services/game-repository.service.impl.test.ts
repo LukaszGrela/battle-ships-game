@@ -8,6 +8,7 @@ const recordBattle = (
   battleIndex: number,
   finishedAt: string,
   players: { id: string; name: string; result: "win" | "lost" }[],
+  meta: Record<string, unknown> = {},
 ) =>
   GameStatsServiceSingleton.getInstance().recordGame({
     id: buildRecordId(roomId, battleIndex),
@@ -17,7 +18,7 @@ const recordBattle = (
     finishedAt,
     byForfeit: false,
     players,
-    meta: {},
+    meta,
   });
 
 describe("GameRepositoryService", () => {
@@ -52,6 +53,31 @@ describe("GameRepositoryService", () => {
     expect(entries[0].players).toEqual([
       { id: "player-2", name: "Rival", result: "lost" },
     ]);
+  });
+
+  it("exposes milestone player IDs even without replay events", async () => {
+    recordBattle(
+      "room-milestones",
+      0,
+      "2026-01-03T10:00:00.000Z",
+      [
+        { id: "player-1", name: "Captain", result: "win" },
+        { id: "player-2", name: "Rival", result: "lost" },
+      ],
+      {
+        firstBloodPlayerId: "player-1",
+        firstKillPlayerId: "player-2",
+      },
+    );
+
+    const repository = new GameRepositoryService();
+    const entries = await repository.listBattles();
+
+    expect(entries[0]).toMatchObject({
+      firstBloodPlayerId: "player-1",
+      firstKillPlayerId: "player-2",
+      replayAvailable: false,
+    });
   });
 
   it("filters the history by player and by room", async () => {

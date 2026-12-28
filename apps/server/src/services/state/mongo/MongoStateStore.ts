@@ -565,8 +565,8 @@ export class MongoStateStore {
     await this.#assertWriteLease();
     const documents = events.map((event) => this.#toEventDocument(event));
     await this.#upsertEventDocuments(documents);
-    for (const document of documents) {
-      this.#persistedEventIds.add(String(document._id));
+    for (const doc of documents) {
+      this.#persistedEventIds.add(String(doc._id));
     }
   }
 
@@ -620,7 +620,7 @@ export class MongoStateStore {
       .toArray();
     if (doomed.length === 0) return 0;
 
-    const doomedIds = doomed.map((document) => document._id);
+    const doomedIds = doomed.map((doc) => doc._id);
     await this.#db
       .collection(COLLECTION_NAMES.events)
       .deleteMany({ _id: { $in: doomedIds } });
@@ -646,15 +646,15 @@ export class MongoStateStore {
         this.#db.collection(COLLECTION_NAMES.roomNames).find({}).toArray(),
       ]);
 
-    const roomIds = roomDocs.map((document) => String(document._id));
+    const roomIds = roomDocs.map((doc) => String(doc._id));
     const eventDocs = await this.#db
       .collection(COLLECTION_NAMES.events)
       .find({ gameId: { $in: roomIds } })
       .toArray();
 
     try {
-      const rooms: IRoomSnapshot[] = roomDocs.map((document) => {
-        const room = roomDocumentSchema.parse(document);
+      const rooms: IRoomSnapshot[] = roomDocs.map((doc) => {
+        const room = roomDocumentSchema.parse(doc);
         return {
           id: room._id,
           name: room.name,
@@ -662,8 +662,8 @@ export class MongoStateStore {
           data: room.payload,
         };
       });
-      const sessions = sessionDocs.map((document) => {
-        const session = clientSessionDocumentSchema.parse(document);
+      const sessions = sessionDocs.map((doc) => {
+        const session = clientSessionDocumentSchema.parse(doc);
         return {
           id: session._id,
           socketId: session.socketId,
@@ -864,13 +864,14 @@ export class MongoStateStore {
     }
   }
 
-  #toHistoryEntry(document: {
+  #toHistoryEntry(doc: {
     _id: string;
     roomId: string;
     roomName: string;
     battleIndex: number;
     finishedAt: string;
     byForfeit: boolean;
+    meta: Record<string, unknown>;
     players: {
       id: string;
       name: string;
@@ -879,14 +880,22 @@ export class MongoStateStore {
     }[];
   }): IGameHistoryEntry {
     return {
-      id: document._id,
-      roomId: document.roomId,
-      roomName: document.roomName,
-      battleIndex: document.battleIndex,
-      finishedAt: document.finishedAt,
-      byForfeit: document.byForfeit,
+      id: doc._id,
+      roomId: doc.roomId,
+      roomName: doc.roomName,
+      battleIndex: doc.battleIndex,
+      finishedAt: doc.finishedAt,
+      byForfeit: doc.byForfeit,
       replayAvailable: false,
-      players: document.players.map((player) => ({
+      firstBloodPlayerId:
+        typeof doc.meta.firstBloodPlayerId === "string"
+          ? doc.meta.firstBloodPlayerId
+          : null,
+      firstKillPlayerId:
+        typeof doc.meta.firstKillPlayerId === "string"
+          ? doc.meta.firstKillPlayerId
+          : null,
+      players: doc.players.map((player) => ({
         id: player.id,
         name: player.name,
         ...(player.botLevel ? { botLevel: player.botLevel } : {}),
@@ -1016,10 +1025,10 @@ export class MongoStateStore {
       return created;
     };
 
-    for (const document of statDocs) {
-      const byForfeit = document.byForfeit === true;
-      const statPlayers = Array.isArray(document.players)
-        ? (document.players as Array<{
+    for (const doc of statDocs) {
+      const byForfeit = doc.byForfeit === true;
+      const statPlayers = Array.isArray(doc.players)
+        ? (doc.players as Array<{
             id?: string;
             name?: string;
             botLevel?: string;
@@ -1040,26 +1049,26 @@ export class MongoStateStore {
       }
     }
 
-    for (const document of sessionDocs) {
+    for (const doc of sessionDocs) {
       const playerId =
-        typeof document.playerId === "string"
-          ? document.playerId
-          : typeof document._id === "string"
-            ? document._id
+        typeof doc.playerId === "string"
+          ? doc.playerId
+          : typeof doc._id === "string"
+            ? doc._id
             : "";
       if (!playerId) continue;
       ensurePlayer(
         playerId,
-        typeof document.name === "string" ? document.name : "",
+        typeof doc.name === "string" ? doc.name : "",
       );
     }
 
-    for (const document of shotDocs) {
-      const playerId = typeof document._id === "string" ? document._id : "";
+    for (const doc of shotDocs) {
+      const playerId = typeof doc._id === "string" ? doc._id : "";
       const aggregate = players.get(playerId);
       if (!aggregate) continue;
-      aggregate.shots = Number(document.shots) || 0;
-      aggregate.hits = Number(document.hits) || 0;
+      aggregate.shots = Number(doc.shots) || 0;
+      aggregate.hits = Number(doc.hits) || 0;
     }
 
     return Array.from(players, ([playerId, player]) =>
@@ -1090,22 +1099,22 @@ export class MongoStateStore {
     );
     if (pending.length === 0) return;
     await this.#db.collection(COLLECTION_NAMES.events).bulkWrite(
-      pending.map((document) => ({
+      pending.map((doc) => ({
         updateOne: {
-          filter: { _id: document._id },
+          filter: { _id: doc._id },
           update: {
             $set: {
-              gameId: document.gameId,
-              battleIndex: document.battleIndex,
-              sequence: document.sequence,
-              type: document.type,
-              playerId: document.playerId,
-              opponentId: document.opponentId,
-              target: document.target,
-              result: document.result,
-              occurredAt: document.occurredAt,
-              expiresAt: document.expiresAt,
-              metadata: document.metadata,
+              gameId: doc.gameId,
+              battleIndex: doc.battleIndex,
+              sequence: doc.sequence,
+              type: doc.type,
+              playerId: doc.playerId,
+              opponentId: doc.opponentId,
+              target: doc.target,
+              result: doc.result,
+              occurredAt: doc.occurredAt,
+              expiresAt: doc.expiresAt,
+              metadata: doc.metadata,
             },
           },
           upsert: true,
@@ -1121,27 +1130,27 @@ export class MongoStateStore {
   ): Promise<void> {
     if (documents.length === 0) return;
     await this.#db.collection(COLLECTION_NAMES.players).bulkWrite(
-      documents.map((document) => {
-        const stats = (document.stats ?? {}) as Record<string, number>;
+      documents.map((doc) => {
+        const stats = (doc.stats ?? {}) as Record<string, number>;
         return {
           updateOne: {
-            filter: { _id: document._id },
+            filter: { _id: doc._id },
             update: {
               $set: {
-                displayName: document.displayName,
+                displayName: doc.displayName,
                 "stats.gamesPlayed": stats.gamesPlayed ?? 0,
                 "stats.wins": stats.wins ?? 0,
                 "stats.losses": stats.losses ?? 0,
                 "stats.forfeits": stats.forfeits ?? 0,
-                updatedAt: document.updatedAt,
+                updatedAt: doc.updatedAt,
               },
               $max: {
                 "stats.shots": stats.shots ?? 0,
                 "stats.hits": stats.hits ?? 0,
               },
               $setOnInsert: {
-                identities: document.identities,
-                createdAt: document.createdAt,
+                identities: doc.identities,
+                createdAt: doc.createdAt,
               },
             },
             upsert: true,
@@ -1163,16 +1172,16 @@ export class MongoStateStore {
       return;
     }
     await collection.bulkWrite(
-      documents.map((document) => ({
+      documents.map((doc) => ({
         replaceOne: {
-          filter: { _id: document._id },
-          replacement: document,
+          filter: { _id: doc._id },
+          replacement: doc,
           upsert: true,
         },
       })),
       session ? { session } : undefined,
     );
-    const ids = documents.map((document) => document._id);
+    const ids = documents.map((doc) => doc._id);
     await collection.deleteMany(
       { _id: { $nin: ids } },
       session ? { session } : undefined,

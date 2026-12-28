@@ -49,6 +49,8 @@ export class WarRoom implements ISerializable {
   private battles: BattleShips[] = [];
   private firstBloodRecorded = false;
   private firstKillRecorded = false;
+  private firstBloodPlayerId?: string;
+  private firstKillPlayerId?: string;
 
   #rematchRequest?: TRematchRequest;
   #id: string;
@@ -260,6 +262,8 @@ export class WarRoom implements ISerializable {
         winnerId: string;
         loserId?: string;
         byForfeit: boolean;
+        firstBloodPlayerId: string | null;
+        firstKillPlayerId: string | null;
       }
     | undefined {
     if (this.getPhase() !== EGamePhase.Finished) return undefined;
@@ -267,7 +271,12 @@ export class WarRoom implements ISerializable {
     const summary = this.currentGame?.getFinishSummary();
     if (!summary) return undefined;
 
-    return { ...summary, battleIndex: this.battles.length };
+    return {
+      ...summary,
+      battleIndex: this.battles.length,
+      firstBloodPlayerId: this.firstBloodPlayerId ?? null,
+      firstKillPlayerId: this.firstKillPlayerId ?? null,
+    };
   }
 
   placeShips(
@@ -290,6 +299,7 @@ export class WarRoom implements ISerializable {
         result !== 0 && !this.firstBloodRecorded;
       if (firstBlood) {
         this.firstBloodRecorded = true;
+        this.firstBloodPlayerId = attackingPlayerId;
       }
 
       this.#recordEvent("attack", attackingPlayerId, {
@@ -303,6 +313,7 @@ export class WarRoom implements ISerializable {
         const firstKill = !this.firstKillRecorded;
         if (firstKill) {
           this.firstKillRecorded = true;
+          this.firstKillPlayerId = attackingPlayerId;
         }
         const opponentId = this.getPlayers().find(
           (player) => player.id !== attackingPlayerId,
@@ -549,6 +560,8 @@ export class WarRoom implements ISerializable {
         this.currentGame = new BattleShips(10, AVAILABLE_SHIPS);
         this.firstBloodRecorded = false;
         this.firstKillRecorded = false;
+        this.firstBloodPlayerId = undefined;
+        this.firstKillPlayerId = undefined;
 
         this.addPlayer(winner);
         this.addPlayer(requestor);
@@ -584,6 +597,12 @@ export class WarRoom implements ISerializable {
   get battlesPlayed() {
     return this.battles.length;
   }
+  getFirstBloodPlayerId(): string | undefined {
+    return this.firstBloodPlayerId;
+  }
+  getFirstKillPlayerId(): string | undefined {
+    return this.firstKillPlayerId;
+  }
   get playersCount() {
     return this.currentGame?.getPlayersCount() ?? 0;
   }
@@ -616,6 +635,8 @@ export class WarRoom implements ISerializable {
       inviteDeclinedAt?: string;
       firstBloodRecorded?: boolean;
       firstKillRecorded?: boolean;
+      firstBloodPlayerId?: string;
+      firstKillPlayerId?: string;
     };
     switch (parsed.version) {
       case 1:
@@ -629,6 +650,8 @@ export class WarRoom implements ISerializable {
         this.#inviteDeclinedAt = parsed.inviteDeclinedAt;
         this.firstBloodRecorded = parsed.firstBloodRecorded ?? false;
         this.firstKillRecorded = parsed.firstKillRecorded ?? false;
+        this.firstBloodPlayerId = parsed.firstBloodPlayerId;
+        this.firstKillPlayerId = parsed.firstKillPlayerId;
         break;
 
       default:
@@ -648,6 +671,8 @@ export class WarRoom implements ISerializable {
       inviteDeclinedAt: this.#inviteDeclinedAt,
       firstBloodRecorded: this.firstBloodRecorded,
       firstKillRecorded: this.firstKillRecorded,
+      firstBloodPlayerId: this.firstBloodPlayerId,
+      firstKillPlayerId: this.firstKillPlayerId,
     });
   }
   static deserialize(data: string): WarRoom {

@@ -56,6 +56,8 @@ export interface IGameHistoryEntry {
   battleIndex: number;
   finishedAt: string;
   byForfeit: boolean;
+  firstBloodPlayerId?: string | null;
+  firstKillPlayerId?: string | null;
   /** Whether at least one event log entry is currently available to replay. */
   replayAvailable: boolean;
   players: IGameHistoryPlayer[];

@@ -76,6 +76,23 @@
   white-space: nowrap;
 }
 
+.playerDetails {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.milestoneBadge {
+  border: 1px solid var(--pirates-palette-9);
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.35rem;
+  color: var(--pirates-palette-16);
+  font-size: var(--font-size-small);
+  font-weight: bold;
+  white-space: nowrap;
+}
+
 .result {
   font-size: var(--font-size-small);
   color: var(--pirates-palette-16);
