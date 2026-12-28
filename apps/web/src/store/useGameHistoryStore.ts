@@ -9,6 +9,7 @@ type TGameHistoryStore = {
   selectedGameId: string | null;
   setHistory: (history: IGameHistoryEntry[]) => void;
   setReplay: (gameId: string | null, replay: IGameEventRecord[]) => void;
+  clearSelectedGameId: () => void;
 };
 
 export const useGameHistoryStore = create<TGameHistoryStore>((set) => ({
@@ -23,6 +24,10 @@ export const useGameHistoryStore = create<TGameHistoryStore>((set) => ({
     set(() => ({
       selectedGameId,
       replay,
+    })),
+  clearSelectedGameId: () =>
+    set(() => ({
+      selectedGameId: null,
     })),
 }));
 

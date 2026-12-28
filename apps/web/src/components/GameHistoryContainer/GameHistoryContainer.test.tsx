@@ -47,7 +47,31 @@ const events = [
     target: { x: 1, y: 2 },
     result: "hit",
     occurredAt: "2026-01-01T10:00:01.000Z",
-    metadata: {},
+    metadata: { firstBlood: true },
+  },
+  {
+    id: "room-1:0:1",
+    gameId: "room-1",
+    battleIndex: 0,
+    sequence: 1,
+    type: "ship_sunk" as const,
+    playerId: "player-1",
+    opponentId: "player-2",
+    target: { x: 1, y: 2 },
+    result: "ship-5",
+    occurredAt: "2026-01-01T10:00:02.000Z",
+    metadata: {
+      shipId: 5,
+      firstKill: true,
+      ship: {
+        id: 5,
+        size: 2,
+        type: "placed",
+        coords: { x: 1, y: 2 },
+        orientation: "horizontal",
+        hits: [{ x: 1, y: 2 }],
+      },
+    },
   },
 ];
 
@@ -97,7 +121,17 @@ describe("GameHistoryContainer", () => {
     const replayButton = await screen.findByRole("button", { name: "Replay" });
     await userEvent.click(replayButton);
 
-    expect(await screen.findByText("Cannon fired")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Captain fired a cannon at Rival"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("B3")).toHaveLength(2);
+    expect(screen.getByText("Struck")).toBeInTheDocument();
+    expect(screen.getByText("First blood")).toBeInTheDocument();
+    expect(
+      screen.getByText("Captain sent Rival's Brig to Davy Jones"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Scuttled")).toBeInTheDocument();
+    expect(screen.getByText("First kill")).toBeInTheDocument();
     expect(socketMock.emitWithAck).toHaveBeenCalledWith("get_game_replay", {
       gameId: "room-1#0",
     });
