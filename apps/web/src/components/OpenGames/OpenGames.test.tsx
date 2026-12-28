@@ -26,20 +26,20 @@ describe("components", () => {
           screen.getAllByRole("button", { name: /join game/i }),
         ).toHaveLength(2);
         expect(screen.getByText(/1-2 of 5/)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+        expect(screen.getByTestId("pagination-prev")).toBeDisabled();
 
-        await user.click(screen.getByRole("button", { name: "Next" }));
+        await user.click(screen.getByTestId("pagination-next"));
 
         expect(screen.getByText("Game 3")).toBeInTheDocument();
         expect(screen.getByText("Game 4")).toBeInTheDocument();
         expect(screen.queryByText("Game 1")).not.toBeInTheDocument();
         expect(screen.getByText(/3-4 of 5/)).toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: "Next" }));
+        await user.click(screen.getByTestId("pagination-next"));
 
         expect(screen.getByText("Game 5")).toBeInTheDocument();
         expect(screen.getByText(/5-5 of 5/)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+        expect(screen.getByTestId("pagination-next")).toBeDisabled();
       });
 
       it("does not render pagination for a single page", () => {
@@ -56,8 +56,8 @@ describe("components", () => {
           <OpenGamesInner openGames={createGames(5)} pageSize={2} />,
         );
 
-        await user.click(screen.getByRole("button", { name: "Next" }));
-        await user.click(screen.getByRole("button", { name: "Next" }));
+        await user.click(screen.getByTestId("pagination-next"));
+        await user.click(screen.getByTestId("pagination-next"));
         expect(screen.getByText(/5-5 of 5/)).toBeInTheDocument();
 
         rerender(<OpenGamesInner openGames={createGames(1)} pageSize={2} />);
