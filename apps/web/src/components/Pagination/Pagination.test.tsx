@@ -21,12 +21,12 @@ describe("components", () => {
       );
 
       expect(screen.getByText(/111-120 of 300/)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "First" }));
-      await user.click(screen.getByRole("button", { name: "Prev10" }));
-      await user.click(screen.getByRole("button", { name: "Previous" }));
-      await user.click(screen.getByRole("button", { name: "Next" }));
-      await user.click(screen.getByRole("button", { name: "Next10" }));
-      await user.click(screen.getByRole("button", { name: "Last" }));
+      await user.click(screen.getByTestId("pagination-first"));
+      await user.click(screen.getByTestId("pagination-prev10"));
+      await user.click(screen.getByTestId("pagination-prev"));
+      await user.click(screen.getByTestId("pagination-next"));
+      await user.click(screen.getByTestId("pagination-next10"));
+      await user.click(screen.getByTestId("pagination-last"));
 
       expect(onPageChange.mock.calls.map(([page]) => page)).toEqual([
         1, 2, 11, 13, 22, 30,
@@ -45,9 +45,9 @@ describe("components", () => {
         />,
       );
 
-      expect(screen.getByRole("button", { name: "First" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Prev10" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+      expect(screen.getByTestId("pagination-first")).toBeDisabled();
+      expect(screen.getByTestId("pagination-prev10")).toBeDisabled();
+      expect(screen.getByTestId("pagination-prev")).toBeDisabled();
 
       rerender(
         <Pagination

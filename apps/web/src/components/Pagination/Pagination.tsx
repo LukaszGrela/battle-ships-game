@@ -29,6 +29,7 @@ export const Pagination: FC<TPaginationProps> = ({
         {pageCount})
       </span>
       <Button
+        data-testid="pagination-first"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
@@ -39,6 +40,7 @@ export const Pagination: FC<TPaginationProps> = ({
         <ChevronFirst />
       </Button>
       <Button
+        data-testid="pagination-prev10"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
@@ -49,6 +51,7 @@ export const Pagination: FC<TPaginationProps> = ({
         <ChevronsLeft />
       </Button>
       <Button
+        data-testid="pagination-prev"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
@@ -59,6 +62,7 @@ export const Pagination: FC<TPaginationProps> = ({
         <ChevronLeft />
       </Button>
       <Button
+        data-testid="pagination-next"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
@@ -69,6 +73,7 @@ export const Pagination: FC<TPaginationProps> = ({
         <ChevronRight />
       </Button>
       <Button
+        data-testid="pagination-next10"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
@@ -79,6 +84,7 @@ export const Pagination: FC<TPaginationProps> = ({
         <ChevronsRight />
       </Button>
       <Button
+        data-testid="pagination-last"
         className={styles.paginationButton}
         type="secondary"
         size="sm"
