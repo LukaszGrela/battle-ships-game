@@ -47,6 +47,8 @@ export class WarRoom implements ISerializable {
   private version = 1;
   private currentGame?: BattleShips;
   private battles: BattleShips[] = [];
+  private firstBloodRecorded = false;
+  private firstKillRecorded = false;
 
   #rematchRequest?: TRematchRequest;
   #id: string;
@@ -284,17 +286,39 @@ export class WarRoom implements ISerializable {
     // A negative result is a rejected shot (wrong turn, same cell, wrong
     // phase) – it never reached the board, so it is not a move of the battle.
     if (result !== undefined && result >= 0) {
+      const firstBlood =
+        result !== 0 && !this.firstBloodRecorded;
+      if (firstBlood) {
+        this.firstBloodRecorded = true;
+      }
+
       this.#recordEvent("attack", attackingPlayerId, {
         target,
         result: result === 0 ? "miss" : "hit",
+        metadata: firstBlood ? { firstBlood: true } : {},
       });
 
       if (result > DESTROYED_SHIP_OFFSET) {
         const shipId = result - DESTROYED_SHIP_OFFSET;
+        const firstKill = !this.firstKillRecorded;
+        if (firstKill) {
+          this.firstKillRecorded = true;
+        }
+        const opponentId = this.getPlayers().find(
+          (player) => player.id !== attackingPlayerId,
+        )?.id;
+        const ship = this.currentGame?.identifyShip(
+          opponentId ?? attackingPlayerId,
+          result as TCellStatus,
+        );
         this.#recordEvent("ship_sunk", attackingPlayerId, {
           target,
           result: `ship-${shipId}`,
-          metadata: { shipId },
+          metadata: {
+            shipId,
+            ship,
+            ...(firstKill ? { firstKill: true } : {}),
+          },
         });
       }
     }
@@ -523,6 +547,8 @@ export class WarRoom implements ISerializable {
         this.battles.push(this.currentGame);
 
         this.currentGame = new BattleShips(10, AVAILABLE_SHIPS);
+        this.firstBloodRecorded = false;
+        this.firstKillRecorded = false;
 
         this.addPlayer(winner);
         this.addPlayer(requestor);
@@ -588,6 +614,8 @@ export class WarRoom implements ISerializable {
       isPrivate?: boolean;
       invite?: IInviteSecret;
       inviteDeclinedAt?: string;
+      firstBloodRecorded?: boolean;
+      firstKillRecorded?: boolean;
     };
     switch (parsed.version) {
       case 1:
@@ -599,6 +627,8 @@ export class WarRoom implements ISerializable {
         this.#isPrivate = parsed.isPrivate ?? false;
         this.#invite = parsed.invite;
         this.#inviteDeclinedAt = parsed.inviteDeclinedAt;
+        this.firstBloodRecorded = parsed.firstBloodRecorded ?? false;
+        this.firstKillRecorded = parsed.firstKillRecorded ?? false;
         break;
 
       default:
@@ -616,6 +646,8 @@ export class WarRoom implements ISerializable {
       isPrivate: this.#isPrivate,
       invite: this.#invite,
       inviteDeclinedAt: this.#inviteDeclinedAt,
+      firstBloodRecorded: this.firstBloodRecorded,
+      firstKillRecorded: this.firstKillRecorded,
     });
   }
   static deserialize(data: string): WarRoom {

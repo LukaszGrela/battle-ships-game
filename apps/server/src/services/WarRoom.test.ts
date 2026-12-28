@@ -526,6 +526,11 @@ describe("WarRoom", () => {
       expect(sunkEvent.battleIndex).toBe(0);
       expect(sunkEvent.target).toEqual({ x: 1, y: 8 });
       expect(sunkEvent.metadata.shipId).toBe(5);
+      expect(sunkEvent.metadata.ship).toMatchObject({ id: 5, size: 2 });
+      expect(sunkEvent.metadata.firstKill).toBe(true);
+      expect(events.find((event) => event.type === "attack")?.metadata.firstBlood).toBe(
+        true,
+      );
     });
 
     it("does not record a shot that never reached the board", () => {
