@@ -295,8 +295,7 @@ export class WarRoom implements ISerializable {
     // A negative result is a rejected shot (wrong turn, same cell, wrong
     // phase) – it never reached the board, so it is not a move of the battle.
     if (result !== undefined && result >= 0) {
-      const firstBlood =
-        result !== 0 && !this.firstBloodRecorded;
+      const firstBlood = result !== 0 && !this.firstBloodRecorded;
       if (firstBlood) {
         this.firstBloodRecorded = true;
         this.firstBloodPlayerId = attackingPlayerId;

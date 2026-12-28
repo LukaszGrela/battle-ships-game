@@ -528,9 +528,9 @@ describe("WarRoom", () => {
       expect(sunkEvent.metadata.shipId).toBe(5);
       expect(sunkEvent.metadata.ship).toMatchObject({ id: 5, size: 2 });
       expect(sunkEvent.metadata.firstKill).toBe(true);
-      expect(events.find((event) => event.type === "attack")?.metadata.firstBlood).toBe(
-        true,
-      );
+      expect(
+        events.find((event) => event.type === "attack")?.metadata.firstBlood,
+      ).toBe(true);
       expect(room.getFirstBloodPlayerId()).toBe("owner");
       expect(room.getFirstKillPlayerId()).toBe("owner");
     });

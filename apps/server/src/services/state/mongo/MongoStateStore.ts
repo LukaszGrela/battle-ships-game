@@ -1057,10 +1057,7 @@ export class MongoStateStore {
             ? doc._id
             : "";
       if (!playerId) continue;
-      ensurePlayer(
-        playerId,
-        typeof doc.name === "string" ? doc.name : "",
-      );
+      ensurePlayer(playerId, typeof doc.name === "string" ? doc.name : "");
     }
 
     for (const doc of shotDocs) {

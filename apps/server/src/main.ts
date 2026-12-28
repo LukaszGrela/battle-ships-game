@@ -37,15 +37,8 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
     }
   });
 
-const {
-  httpServer,
-  io,
-  ready,
-  stateBackend,
-  saveState,
-  getVersion,
-  close,
-} = createGameServer({
+const { httpServer, io, ready, stateBackend, saveState, getVersion, close } =
+  createGameServer({
     instrumentAdminUi: isDev(),
     logger: isDev() ? { warn: console.warn } : undefined,
     allowedOrigins: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : undefined,
