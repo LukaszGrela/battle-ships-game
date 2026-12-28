@@ -46,6 +46,23 @@
   transform: translateY(-50%);
 }
 
+.Option_label {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.Option_name {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+
+  @media screen and (max-width: 720px) {
+    display: none;
+  }
+}
+
 .GridSlot {
   display: flex;
   flex-direction: column;
