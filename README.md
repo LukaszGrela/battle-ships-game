@@ -460,6 +460,26 @@ The suite covers reconnect restoration, room lifecycle transitions, disconnect h
   <img src="./docs/03-placement-desktop.png" width="800" alt="Ship placement screen" />
 </p>
 <p align="center">
+  <img src="./docs/03-placement-mobile.png" width="320" alt="Ship placement screen on mobile" />
+</p>
+
+<p align="center">
+  <img src="./docs/call-a-mate-desktop.png" width="800" alt="Call a mate invite flow" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-mobile.png" width="320" alt="Call a mate invite flow on mobile" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-invitation.png" width="800" alt="Call a mate invitation" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-lobby.png" width="800" alt="Call a mate - Invitation in the lobby" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-lobby-mobile.png" width="320" alt="Call a mate - Invitation in the lobby on mobile" />
+</p>
+
+<p align="center">
   <img src="./docs/04-game-opponents-turn.png" width="800" alt="Game screen" />
   <img src="./docs/04-game-your-turn.png" width="800" alt="Game screen" />
   <img src="./docs/04-game-hit.png" width="800" alt="Game screen" />
