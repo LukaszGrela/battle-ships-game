@@ -488,5 +488,8 @@ The suite covers reconnect restoration, room lifecycle transitions, disconnect h
   <img src="./docs/04-game-with-bot.png" width="800" alt="Game screen - game with bot" />
 </p>
 <p align="center">
-  <img src="./docs/05-victory.png" width="800" alt="Victory" />
+  <img src="./docs/05-game-over.png" width="800" alt="Game Over" />
+</p>
+<p align="center">
+  <img src="./docs/05-game-over-mobile.png" width="320" alt="Game Over - mobile" />
 </p>
