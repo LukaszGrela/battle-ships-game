@@ -10,6 +10,9 @@ import {
   it,
 } from "vitest";
 import type { IStateSnapshot } from "../types";
+import { collectStateSnapshot } from "../snapshot";
+import { StateService } from "../state.service";
+import GameStatsServiceSingleton from "../../game-stats.service";
 import { MongoStateStore } from "./MongoStateStore";
 import type { TGameEventDocument } from "./schemas";
 
@@ -135,6 +138,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
     databaseName = `battle_ships_state_test_${Date.now()}_${Math.random()
       .toString(36)
       .slice(2)}`;
+    GameStatsServiceSingleton.getInstance().reset();
     store = new MongoStateStore({
       uri: mongoUri,
       databaseName,
@@ -143,6 +147,7 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
   });
 
   afterEach(async () => {
+    GameStatsServiceSingleton.getInstance().reset();
     await client.db(databaseName).dropDatabase();
     await store.close();
   });
@@ -330,6 +335,66 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
       },
     });
     await expect(players.findOne({ _id: "bot-1" })).resolves.toBeNull();
+  });
+
+  it("does not turn attack events into completed-game statistics", async () => {
+    const inProgressState: IStateSnapshot = {
+      ...state,
+      sessions: [
+        {
+          ...state.sessions[0]!,
+          id: "player-1",
+        },
+      ],
+      gameStats: [],
+    };
+
+    await store.save(inProgressState);
+
+    const players = client
+      .db(databaseName)
+      .collection<TPlayerCollectionDocument>("players");
+    await expect(players.findOne({ _id: "player-1" })).resolves.toMatchObject({
+      stats: {
+        gamesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        forfeits: 0,
+        shots: 1,
+        hits: 1,
+      },
+    });
+  });
+
+  it("persists and restores finished-game and player statistics across a Mongo store restart", async () => {
+    const stats = GameStatsServiceSingleton.getInstance();
+    stats.recordGame(state.gameStats[0]!);
+
+    const snapshot = collectStateSnapshot();
+    expect(snapshot.gameStats).toHaveLength(1);
+    await store.save(snapshot);
+    await store.close();
+
+    store = new MongoStateStore({
+      uri: mongoUri,
+      databaseName,
+      serverSelectionTimeoutMs: 5_000,
+    });
+    stats.reset();
+
+    const service = new StateService({ store });
+    const report = await service.restore({} as never);
+
+    expect(report.restored).toBe(true);
+    expect(report.gameStats).toBe(1);
+    expect(stats.playedGames()).toBe(1);
+    await expect(store.readPlayerStats("player-1")).resolves.toMatchObject({
+      playerId: "player-1",
+      gamesPlayed: 1,
+      wins: 1,
+      losses: 0,
+      forfeits: 0,
+    });
   });
 
   it("reads player statistics by player id", async () => {
