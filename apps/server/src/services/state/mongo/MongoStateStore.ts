@@ -8,6 +8,7 @@ import type {
   IGameHistoryEntry,
   TPlayerStats,
 } from "@repo/types";
+import { ZodError } from "zod";
 import {
   MongoClient,
   type Collection,
@@ -57,6 +58,31 @@ const COLLECTION_NAMES = {
   players: "players",
   roomNames: "room_names",
 } as const;
+
+class MongoDocumentValidationError extends Error {
+  readonly documentId: string;
+  readonly validationPath?: string;
+
+  constructor(
+    readonly collectionName: string,
+    documentId: unknown,
+    error: unknown,
+  ) {
+    const validationPath =
+      error instanceof ZodError
+        ? error.issues
+            .map((issue) => issue.path.map(String).join("."))
+            .find(Boolean)
+        : undefined;
+    super(
+      `invalid MongoDB document ${String(documentId)}${validationPath ? ` at ${validationPath}` : ""}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+    this.name = "MongoDocumentValidationError";
+    this.documentId = String(documentId);
+    this.validationPath = validationPath;
+  }
+}
 
 const CLOSED_GAME_EVENT_GRACE_MS = 60 * 60 * 1000;
 
@@ -635,6 +661,24 @@ export class MongoStateStore {
     return this.#run("load", () => this.#load());
   }
 
+  #parseDocuments<T>(
+    collectionName: string,
+    documents: Document[],
+    parse: (document: Document) => T,
+  ): T[] {
+    return documents.map((document) => {
+      try {
+        return parse(document);
+      } catch (error) {
+        throw new MongoDocumentValidationError(
+          collectionName,
+          document._id,
+          error,
+        );
+      }
+    });
+  }
+
   async #load(): Promise<TStateLoadResult> {
     await this.connect();
     const [roomDocs, sessionDocs, botDocs, statDocs, roomNameDocs] =
@@ -653,58 +697,82 @@ export class MongoStateStore {
       .toArray();
 
     try {
-      const rooms: IRoomSnapshot[] = roomDocs.map((doc) => {
-        const room = roomDocumentSchema.parse(doc);
-        return {
-          id: room._id,
-          name: room.name,
-          phase: room.phase,
-          data: room.payload,
-        };
-      });
-      const sessions = sessionDocs.map((doc) => {
-        const session = clientSessionDocumentSchema.parse(doc);
-        return {
-          id: session._id,
-          socketId: session.socketId,
-          name: session.name,
-          seed: session.seed,
-          ...(session.gameId ? { gameId: session.gameId } : {}),
-          ...(session.disconnectedAt
-            ? {
-                disconnectedAt: Date.parse(session.disconnectedAt),
-              }
-            : {}),
-        };
-      });
-      const bots: IBotStateRecord[] = botDocs.map((document) => {
-        const bot = botStateDocumentSchema.parse(document);
-        return { roomId: bot.roomId, bot: bot.payload as never };
-      });
-      const gameStats = statDocs.map((document) => {
-        const { _id, ...stats } = gameStatsDocumentSchema.parse(document);
-        return { ...stats, id: _id };
-      });
-      const events = eventDocs.map((document) => {
-        const event = gameEventDocumentSchema.parse(document);
-        return {
-          id: event._id,
-          gameId: event.gameId,
-          battleIndex: event.battleIndex,
-          sequence: event.sequence,
-          type: event.type,
-          playerId: event.playerId,
-          ...(event.opponentId ? { opponentId: event.opponentId } : {}),
-          ...(event.target ? { target: event.target } : {}),
-          ...(event.result ? { result: event.result } : {}),
-          occurredAt: event.occurredAt,
-          metadata: event.metadata,
-        };
-      });
-      const roomNames = roomNameDocs.map((document) => {
-        const name = roomNameDocumentSchema.parse(document);
-        return name._id;
-      });
+      const rooms: IRoomSnapshot[] = this.#parseDocuments(
+        COLLECTION_NAMES.rooms,
+        roomDocs,
+        (document) => {
+          const room = roomDocumentSchema.parse(document);
+          return {
+            id: room._id,
+            name: room.name,
+            phase: room.phase,
+            data: room.payload,
+          };
+        },
+      );
+      const sessions = this.#parseDocuments(
+        COLLECTION_NAMES.sessions,
+        sessionDocs,
+        (document) => {
+          const session = clientSessionDocumentSchema.parse(document);
+          return {
+            id: session._id,
+            socketId: session.socketId,
+            name: session.name,
+            seed: session.seed,
+            ...(session.gameId ? { gameId: session.gameId } : {}),
+            ...(session.disconnectedAt
+              ? {
+                  disconnectedAt: Date.parse(session.disconnectedAt),
+                }
+              : {}),
+          };
+        },
+      );
+      const bots: IBotStateRecord[] = this.#parseDocuments(
+        COLLECTION_NAMES.bots,
+        botDocs,
+        (document) => {
+          const bot = botStateDocumentSchema.parse(document);
+          return { roomId: bot.roomId, bot: bot.payload as never };
+        },
+      );
+      const gameStats = this.#parseDocuments(
+        COLLECTION_NAMES.stats,
+        statDocs,
+        (document) => {
+          const { _id, ...stats } = gameStatsDocumentSchema.parse(document);
+          return { ...stats, id: _id };
+        },
+      );
+      const events = this.#parseDocuments(
+        COLLECTION_NAMES.events,
+        eventDocs,
+        (document) => {
+          const event = gameEventDocumentSchema.parse(document);
+          return {
+            id: event._id,
+            gameId: event.gameId,
+            battleIndex: event.battleIndex,
+            sequence: event.sequence,
+            type: event.type,
+            playerId: event.playerId,
+            ...(event.opponentId ? { opponentId: event.opponentId } : {}),
+            ...(event.target ? { target: event.target } : {}),
+            ...(event.result ? { result: event.result } : {}),
+            occurredAt: event.occurredAt,
+            metadata: event.metadata,
+          };
+        },
+      );
+      const roomNames = this.#parseDocuments(
+        COLLECTION_NAMES.roomNames,
+        roomNameDocs,
+        (document) => {
+          const name = roomNameDocumentSchema.parse(document);
+          return name._id;
+        },
+      );
 
       return {
         status: "ok",
@@ -712,6 +780,16 @@ export class MongoStateStore {
         state: { rooms, sessions, bots, gameStats, roomNames, events },
       };
     } catch (error) {
+      if (error instanceof MongoDocumentValidationError) {
+        return {
+          status: "corrupt",
+          reason: error.message,
+          source: "mongo",
+          location: `${this.config.databaseName}.${error.collectionName}`,
+          documentId: error.documentId,
+          validationPath: error.validationPath,
+        };
+      }
       return {
         status: "corrupt",
         reason: `invalid MongoDB document: ${(error as Error).message}`,

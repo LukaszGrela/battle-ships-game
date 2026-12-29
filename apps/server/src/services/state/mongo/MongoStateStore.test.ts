@@ -571,6 +571,14 @@ describe.skipIf(!hasMongoTestUri)("MongoStateStore integration", () => {
 
     const loaded = await store.load();
     expect(loaded.status).toBe("corrupt");
+    if (loaded.status === "corrupt") {
+      expect(loaded).toMatchObject({
+        source: "mongo",
+        location: `${databaseName}.game_rooms`,
+        documentId: "invalid-room",
+      });
+      expect(loaded.validationPath).toBeDefined();
+    }
 
     await client
       .db(databaseName)

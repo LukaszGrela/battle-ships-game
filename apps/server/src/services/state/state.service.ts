@@ -125,7 +125,14 @@ export class StateService {
     }
 
     if (loaded.status === "corrupt") {
-      console.warn("[state] snapshot rejected:", loaded.reason);
+      console.warn("[state] snapshot rejected", {
+        reason: loaded.reason,
+        source: loaded.source,
+        location: loaded.location,
+        documentId: loaded.documentId,
+        validationPath: loaded.validationPath,
+        quarantinedPath: loaded.quarantinedPath,
+      });
       return {
         restored: false,
         rooms: [],

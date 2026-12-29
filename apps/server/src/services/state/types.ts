@@ -45,7 +45,15 @@ export interface IStateEnvelope {
 export type TStateLoadResult =
   | { status: "missing" }
   | { status: "ok"; savedAt: string; state: IStateSnapshot }
-  | { status: "corrupt"; reason: string; quarantinedPath?: string };
+  | {
+      status: "corrupt";
+      reason: string;
+      source?: "file" | "mongo";
+      location?: string;
+      documentId?: string;
+      validationPath?: string;
+      quarantinedPath?: string;
+    };
 
 export interface IStateSaveResult {
   savedAt: string;
