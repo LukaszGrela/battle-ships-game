@@ -7,6 +7,7 @@ import { Server } from "socket.io";
 import ActiveUsersServiceSingleton from "../services/users.service";
 import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import GameStatsServiceSingleton from "../services/game-stats.service";
+import GameEventServiceSingleton from "../services/game-event.service";
 
 export const getStats = (): TStats => {
   const activeGameRegistry = ActiveGameRegistrySingleton.getInstance();
@@ -25,4 +26,12 @@ export const emitStats = (
   io: Server<IClientToServerEvents, IServerToClientEvents>,
 ) => {
   io.emit("server_stats", getStats());
+};
+
+export const emitStatsAfterGameEventFlush = async (
+  io: Server<IClientToServerEvents, IServerToClientEvents>,
+): Promise<void> => {
+  emitStats(io);
+  await GameEventServiceSingleton.getInstance().flush();
+  emitStats(io);
 };

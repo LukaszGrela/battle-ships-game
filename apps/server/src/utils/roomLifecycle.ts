@@ -8,7 +8,7 @@ import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import { warRoomNames } from "../services/WarRoomName.service";
 import { BotRunnerService } from "../bots";
 import { storeGameId } from "./storeGameId";
-import { emitStats } from "./emitStats";
+import { emitStatsAfterGameEventFlush } from "./emitStats";
 import { recordFinishedGame } from "./recordFinishedGame";
 import { cancelRematchTimeout } from "./rematchTimeout";
 import GameEventServiceSingleton from "../services/game-event.service";
@@ -71,7 +71,7 @@ export const closeGameRoom = (
   GameEventServiceSingleton.getInstance().closeGame(roomId);
 
   io.emit("open_games", registry.getOpenGames());
-  emitStats(io);
+  void emitStatsAfterGameEventFlush(io);
 
   console.log(
     "[roomLifecycle] closed room",
