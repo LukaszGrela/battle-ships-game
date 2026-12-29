@@ -109,7 +109,15 @@ export const gameStatsDocumentSchema = z
       z.object({
         id: identifier,
         name: z.string().min(1).max(100),
-        botLevel: z.enum(["easy", "medium", "hard"]).optional(),
+        botLevel: z
+          .preprocess(
+            (value) =>
+              value === "easy" || value === "medium" || value === "hard"
+                ? value
+                : undefined,
+            z.enum(["easy", "medium", "hard"]).optional(),
+          )
+          .optional(),
         result: z.enum(["win", "lost"]),
       }),
     ),

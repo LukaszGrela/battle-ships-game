@@ -106,6 +106,37 @@ describe("MongoDB document schemas", () => {
     ).toBe(false);
   });
 
+  it("treats missing or legacy bot difficulty values as human players", () => {
+    const base = {
+      _id: "room-1#0",
+      roomId: "room-1",
+      roomName: "Calm Sea",
+      battleIndex: 0,
+      finishedAt: now,
+      byForfeit: false,
+      meta: {},
+    };
+
+    for (const botLevel of [null, "", "unknown", true]) {
+      const result = gameStatsDocumentSchema.safeParse({
+        ...base,
+        players: [
+          {
+            id: "player-1",
+            name: "Captain",
+            botLevel,
+            result: "win",
+          },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.players[0]?.botLevel).toBeUndefined();
+      }
+    }
+  });
+
   it("accepts ordered attack events", () => {
     const result = gameEventDocumentSchema.safeParse({
       _id: "room-1:0:42",
