@@ -145,7 +145,11 @@ export class BattleShipsBoard implements ISerializable {
       return newStatus;
     }
 
-    if (isHitShipStatus(current) || isDestroyedShipStatus(current)) {
+    if (
+      current === miss ||
+      isHitShipStatus(current) ||
+      isDestroyedShipStatus(current)
+    ) {
       const result: TAttackResultSameCell = -1101;
       return result;
     }

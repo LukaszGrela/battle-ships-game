@@ -115,12 +115,14 @@ describe("BattleShipsBoard", () => {
   });
 
   describe("attacks and fleet destruction", () => {
-    it("marks empty cells as misses and rejects out-of-bounds or malformed attacks", () => {
+    it("marks empty cells as misses and rejects repeated, out-of-bounds or malformed attacks", () => {
       const board = new BattleShipsBoard(4);
+      const attackedTheSameCell: TAttackResultSameCell = -1101;
 
       expect(board.resolveAttack({ x: 1, y: 1 })).toBe(0);
       expect(board.getCell(1, 1)).toBe(0);
-      expect(board.resolveAttack({ x: 1, y: 1 })).toBe(0);
+      expect(board.resolveAttack({ x: 1, y: 1 })).toBe(attackedTheSameCell);
+      expect(board.getCell(1, 1)).toBe(0);
       expect(board.resolveAttack({ x: -1, y: 1 })).toBe(-101);
       expect(board.resolveAttack({ x: 4, y: 1 })).toBe(-101);
       expect(board.resolveAttack({ x: 1.5, y: 1 })).toBe(-101);

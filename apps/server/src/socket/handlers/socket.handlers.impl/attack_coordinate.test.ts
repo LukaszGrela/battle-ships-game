@@ -126,6 +126,40 @@ describe("attack_coordinate handler", () => {
     );
   });
 
+  it("rejects a repeated attack on an already missed cell without changing the turn", () => {
+    const roomId = "attack-same-miss";
+    const room = createPlayingRoom(roomId);
+    createSessionsForRoom(roomId);
+
+    const io = createIo();
+    const ownerHandler = factoryAttackCoordinateHandler(
+      io,
+      createSocket("owner"),
+    );
+    const opponentHandler = factoryAttackCoordinateHandler(
+      io,
+      createSocket("opponent"),
+    );
+    const ownerCallback = vi.fn();
+    const opponentCallback = vi.fn();
+    const repeatedCallback = vi.fn();
+
+    ownerHandler({ x: 9, y: 9 }, ownerCallback);
+    expect(ownerCallback).toHaveBeenCalledWith({ ok: true, status: 0 });
+    expect(room.getTurn()).toBe("opponent");
+
+    opponentHandler({ x: 9, y: 9 }, opponentCallback);
+    expect(opponentCallback).toHaveBeenCalledWith({ ok: true, status: 0 });
+    expect(room.getTurn()).toBe("owner");
+
+    ownerHandler({ x: 9, y: 9 }, repeatedCallback);
+    expect(repeatedCallback).toHaveBeenCalledWith({
+      ok: false,
+      message: "Cell already attacked",
+    });
+    expect(room.getTurn()).toBe("owner");
+  });
+
   it("rejects malformed and out-of-bounds coordinates without changing the turn", () => {
     const roomId = "attack-invalid-coordinate";
     const room = createPlayingRoom(roomId);
@@ -180,7 +214,7 @@ describe("attack_coordinate handler", () => {
 
     for (const [index, cell] of shipCells.slice(0, -1).entries()) {
       expect(room.attack("owner", cell)).toBeGreaterThan(100);
-      expect(room.attack("opponent", { x: 9, y: index % 10 })).toBe(0);
+      expect(room.attack("opponent", { x: 8 + (index % 2), y: Math.floor(index / 2) })).toBe(0);
     }
 
     const io = createIo();
