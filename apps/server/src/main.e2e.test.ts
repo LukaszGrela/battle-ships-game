@@ -138,9 +138,10 @@ const fleetCells = [
   ...Array.from({ length: 2 }, (_, x) => ({ x, y: 8 })),
 ];
 
-const missCells = Array.from({ length: 16 }, (_, index) =>
-  index < 10 ? { x: 9, y: index } : { x: 8, y: index - 10 },
-);
+const missCells = [
+  ...[0, 1, 2, 3, 4, 5, 6, 7, 9].map((y) => ({ x: 9, y })),
+  ...Array.from({ length: 7 }, (_, y) => ({ x: 8, y })),
+];
 
 async function connectToLobby(
   clientId: string,
