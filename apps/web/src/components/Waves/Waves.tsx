@@ -3,7 +3,7 @@ import { useMediaQuery } from "../../utils/screen/useMediaQuery";
 import styles from "./Waves.module.css";
 import { CSSProperties, FC, useEffect, useRef } from "react";
 
-type WavesProps = {
+type TWavesProps = {
   className?: string;
   direction?: "left" | "right";
   /**
@@ -21,7 +21,7 @@ type WavesProps = {
   style?: CSSProperties;
 };
 const NON_ANIMATED_TIMEOUT = 3000;
-export const Waves: FC<WavesProps> = ({
+export const Waves: FC<TWavesProps> = ({
   className,
   direction,
   timeout = false,

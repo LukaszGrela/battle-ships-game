@@ -27,6 +27,7 @@ import {
   TAttackResultUnknownUser,
   TCellStatus,
   TRematchRequest,
+  TGetCellFailure,
 } from "@repo/types";
 import { AVAILABLE_SHIPS } from "../constants";
 import {
@@ -37,6 +38,7 @@ import {
 } from "../board/BattleShipsBoard";
 import { isSunk } from "../board/isSunk";
 import { getShip } from "../utils/getShip";
+import { isCellFailure } from "../board/isValidPlacement";
 
 const hitOffset: TCellStatusShipHitOffset = 100;
 const destroyOffset: TCellStatusShipDestroyedOffset = 1000;
@@ -404,9 +406,37 @@ export class BattleShips
     let player = this.players.get(playerId);
     const board = this.boards.get(playerId);
     const expectedLength = this.availableShips.length;
+    const shipIds = new Set<number>();
+    const fleetIsValid =
+      ships.length === expectedLength &&
+      ships.every((ship, index) => {
+        const coords = ship?.coords;
+        const validId =
+          Number.isInteger(ship?.id) &&
+          ship.id >= 1 &&
+          ship.id <= 10 &&
+          !shipIds.has(ship.id);
+        if (validId) {
+          shipIds.add(ship.id);
+        }
+        return (
+          validId &&
+          ship?.size === this.availableShips[index] &&
+          (ship.orientation === "horizontal" ||
+            ship.orientation === "vertical") &&
+          typeof coords?.x === "number" &&
+          Number.isInteger(coords.x) &&
+          typeof coords?.y === "number" &&
+          Number.isInteger(coords.y) &&
+          coords.x >= 0 &&
+          coords.x < this.size &&
+          coords.y >= 0 &&
+          coords.y < this.size
+        );
+      });
 
     if (
-      ships.length === expectedLength &&
+      fleetIsValid &&
       player &&
       board &&
       this.phase === EGamePhase.Placement
@@ -414,8 +444,16 @@ export class BattleShips
       // unroll point
       const waypoint = board.serialize();
       if (
-        ships.some((ship) => {
-          return !board.placeShip(ship, ship.coords, ship.orientation);
+        ships.some((ship, index) => {
+          const canonicalShip = {
+            ...ship,
+            size: this.availableShips[index]!,
+          };
+          return !board.placeShip(
+            canonicalShip,
+            canonicalShip.coords,
+            canonicalShip.orientation,
+          );
         })
       ) {
         // if any fails, rollback
@@ -511,7 +549,8 @@ export class BattleShips
     | TAttackResultUnknownUser
     | TCellStatusShipHit
     | TCellStatusShipDestroyed
-    | TCellStatusMiss {
+    | TCellStatusMiss
+    | TGetCellFailure {
     const player = this.players.get(playerId);
 
     if (
@@ -519,6 +558,18 @@ export class BattleShips
       player &&
       this.#validTurn(playerId)
     ) {
+      if (typeof coords?.x !== "number" || !Number.isInteger(coords.x)) {
+        return -101;
+      }
+      if (coords.x < 0 || coords.x >= this.size) {
+        return -101;
+      }
+      if (typeof coords?.y !== "number" || !Number.isInteger(coords.y)) {
+        return -102;
+      }
+      if (coords.y < 0 || coords.y >= this.size) {
+        return -102;
+      }
       const opponent = this.getOpponent(player.id);
       // console.log("opponent", opponent);
       if (opponent) {
@@ -528,6 +579,9 @@ export class BattleShips
           const result = board.resolveAttack(coords);
           if (result === -1101) {
             return result as TAttackResultSameCell; // same cell attack
+          }
+          if (isCellFailure(result)) {
+            return result;
           }
           const shipId = normalizeShipId(result);
           const ship = shipId === 0 ? undefined : board.getShipById(shipId);

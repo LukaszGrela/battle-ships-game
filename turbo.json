@@ -1,6 +1,33 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
+  "globalEnv": [
+    "ALLOWED_ORIGINS",
+    "APP_CONFIG",
+    "EVENNODE_MONGO_PASSWORD",
+    "GAME_RECONNECT_TIMEOUT_MS",
+    "METRICS_ENABLED",
+    "MONGO_DB_NAME",
+    "MONGO_LEASE_ENABLED",
+    "MONGO_LEASE_RENEW_MS",
+    "MONGO_LEASE_TTL_MS",
+    "MONGO_PASSWORD",
+    "MONGO_RETRY_ATTEMPTS",
+    "MONGO_RETRY_BASE_DELAY_MS",
+    "MONGO_RETRY_MAX_DELAY_MS",
+    "MONGO_TEST_URI",
+    "MONGO_URI",
+    "NODE_ENV",
+    "PORT",
+    "SESSION_SECRET",
+    "STATE_ALERT_COOLDOWN_MS",
+    "STATE_ALERT_SAVE_FAILURE_THRESHOLD",
+    "STATE_ALERT_STALE_SAVE_MS",
+    "STATE_ALERT_WEBHOOK_URL",
+    "STATE_DIR",
+    "STATE_ENABLED",
+    "STATE_SAVE_TOKEN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

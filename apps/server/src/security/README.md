@@ -1,11 +1,11 @@
 # Socket.IO security layer
 
 Reference for the guards in `security/`, the `SESSION_SECRET` runbook, the
-client-token migration and the open backlog.
+client-token migration and the remaining hardening backlog.
 
-**Status:** implemented but **not executed**. `vitest` and `tsc` have never been
-run against this code (see [Testing](#testing)). Treat every number below as a
-starting point, not a measured value.
+**Status:** implemented and covered by the security unit and integration
+specifications (see [Testing](#testing)). Treat the limits below as configured
+defaults, not as load-test measurements.
 
 ---
 
@@ -18,7 +18,6 @@ starting point, not a measured value.
 - [Client-side changes](#client-side-changes)
 - [Guard reference](#guard-reference)
 - [Tuning knobs](#tuning-knobs)
-- [Required before merge](#required-before-merge)
 - [Backlog](#backlog)
 - [Redis-backed variant](#redis-backed-variant)
 - [Testing](#testing)
@@ -49,15 +48,15 @@ Two traps that are easy to get wrong:
 
 ## Files
 
-| File                                   | Role                                                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `security/guards.ts`                   | `createSocketSecurity()` → `{ engineOptions, install, dispose, stats }`. Wires everything together. |
-| `security/auth.ts`                     | HMAC session tokens, `createSessionAuthMiddleware`, `getSession`, `takeIssuedToken`.                |
-| `security/rateLimit.ts`                | `TokenBucket`, `SocketRateLimiter`, `IpLimiter`. All in-memory.                                     |
-| `security/__tests__/security.test.ts`  | Vitest specs (written, never run).                                                                  |
-| `server.ts`                            | Creates the server, fails fast, installs the security layer.                                        |
-| `socket/index.ts`                      | The `connection` handler — reads identity from `socket.data`, not from the handshake.               |
-| `../../socket/getClientId.ts` (client) | Stores/reads the session token.                                                                     |
+| File                                                      | Role                                                                                                |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `security/guards.ts`                                      | `createSocketSecurity()` → `{ engineOptions, install, dispose, stats }`. Wires everything together. |
+| `security/auth.ts`                                        | HMAC session tokens, `createSessionAuthMiddleware`, `getSession`, `takeIssuedToken`.                |
+| `security/rateLimit.ts`                                   | `TokenBucket`, `SocketRateLimiter`, `IpLimiter`. All in-memory.                                     |
+| `security/__tests__/security.test.ts`                     | Vitest specs for token buckets, socket/IP limiting and session tokens.                              |
+| `server.ts`                                               | Creates the server, fails fast, installs the security layer.                                        |
+| `socket/index.ts`                                         | The `connection` handler — reads identity from `socket.data`, not from the handshake.               |
+| `../../../web/src/socket/sessionTokenStorage.ts` (client) | Stores/reads the session token.                                                                     |
 
 The split in `guards.ts` is deliberate: `maxHttpBufferSize`,
 `perMessageDeflate`, `transports` and `allowRequest` only exist as
@@ -133,12 +132,12 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 **2. Put it in the environment where the server process starts:**
 
-| Environment                     | Where                                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------------------------- |
-| Local dev                       | `.env` in the server package root + `import "dotenv/config"` at the top of the entry file |
-| Docker                          | `environment:` in compose, or `--env-file`                                                |
-| Railway / Render / Fly / Heroku | Project settings → Environment variables (mark it secret)                                 |
-| Kubernetes                      | `Secret` mounted as an env var — not baked into the image                                 |
+| Environment                     | Where                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| Local dev                       | `.env` in the server package root; the dev script loads it with `--env-file-if-exists` |
+| Docker                          | `environment:` in compose, or `--env-file`                                             |
+| Railway / Render / Fly / Heroku | Project settings → Environment variables (mark it secret)                              |
+| Kubernetes                      | `Secret` mounted as an env var — not baked into the image                              |
 
 **3. Commit only the template, never the value:**
 
@@ -288,10 +287,10 @@ far has a socket but no room membership and no reconnect-grace slot yet.
 - **Global bucket** — all inbound events.
 - **Per-event bucket** — catches "spam only `game:move`" without starving
   other events.
-- **Unknown events** — dropped with scope `"unknown"` once `knownEvents` is
-  configured. Without that list, Socket.IO happily accepts any event name and
-  each new name would get its own bucket, so the map is hard-capped
-  (`maxTrackedEventTypes`, default 32) and overflow names share one bucket.
+- **Unknown events** — `SocketRateLimiter` supports a known-event allowlist,
+  but `createSocketSecurity()` does not currently pass one, so unknown-event
+  rejection is not active. The tracked event map is still hard-capped
+  (`maxTrackedEventTypes`, default 32); overflow names share one bucket.
 - **Violation budget** — 20 drops in a 10s window → `socket.disconnect(true)`,
   which closes the transport and the namespace, not just the packet.
 - **Silent drops** — no ack, no error reply, no handler. Replying would hand
@@ -322,7 +321,6 @@ All of these are defaults; override them through `createSocketSecurity(...)`.
 | `transports`                              | `["websocket", "polling"]` | Drop `"polling"` to kill HTTP floods                         |
 | `trustProxy`                              | `false`                    | Read `x-forwarded-for` — **only** behind a proxy you control |
 | `sessionTtlSeconds`                       | `2592000` (30d)            | Token lifetime, renewed on each connect                      |
-| `knownEvents`                             | `[]`                       | Client→server event allowlist (see backlog)                  |
 | `rateLimit.burst`                         | `40`                       | Global event burst                                           |
 | `rateLimit.perSecond`                     | `10`                       | Global sustained rate                                        |
 | `rateLimit.eventBurst`                    | `12`                       | Per-event burst                                              |
@@ -342,46 +340,17 @@ client that batches moves.
 
 ---
 
-## Required before merge
-
-These block a correct deployment:
-
-- [ ] **Add `session_token` to `IServerToClientEvents`** in `@repo/types`.
-      Without it the client `socket.on("session_token", ...)` does not compile
-      and the token never reaches the browser.
-
-      ```ts
-                                  // IServerToClientEvents
-                                  session_token: (token: string) => void;
-                                  ```
-
-- [ ] **Run `vitest` and `tsc`.** Neither has been executed against this code.
-
-- [ ] **Verify the admin UI still connects** in dev, after the origin-list fix.
-
----
-
 ## Backlog
 
 Ordered by how much damage the gap causes.
 
-### Known events (partially done)
+### Known-event allowlist
 
-- [x] `guards.ts` accepts a `knownEvents` list and passes it to the limiter.
-- [ ] **Supply the list.** Until it is set, unknown-event rejection is inert
-      (the limiter stays permissive and only the map cap protects you).
-
-      ```ts
-                                  const CLIENT_EVENTS = [
-                                    "game:move",
-                                    // ...every event in IClientToServerEvents
-                                  ] as const satisfies readonly (keyof IClientToServerEvents)[];
-
-                                  createSocketSecurity({ sessionSecret, knownEvents: CLIENT_EVENTS });
-                                  ```
-
-                                  Keep it in sync with `IClientToServerEvents` — a stale list silently
-                                  drops legitimate events.
+- [ ] Add a known-event allowlist to `ISocketSecurityOptions` and pass it to
+      `SocketRateLimiter`. The limiter already accepts the allowlist in its
+      constructor, but `createSocketSecurity()` does not expose or pass one.
+      Until that wiring exists, unknown-event rejection is inactive and the
+      limiter only protects the tracked-event map.
 
 ### Authorization and payloads
 
@@ -481,10 +450,9 @@ in-memory bucket as a cheap first gate and only hit Redis when it trips.
 - `IpLimiter` — ban after repeated denials, `retryAfterMs` reported.
 - Session tokens — round-trip, tampered payload, wrong secret, expired token.
 
-**Not covered:** the middleware path end-to-end (minting, renewal, delivery
-of `session_token`), `allowRequest` behaviour, the `socket.use` drop path, and
-the origin allowlist.
+The integration suite also exercises server startup and token issuance:
+`src/__tests__/security/createGameServer.integration.test.ts`.
 
-**Not verified:** these specs have never been executed, and neither has `tsc`.
-Expect to fix type errors. Nothing in this document is based on a measured
-result.
+**Not covered:** `allowRequest` behavior, the `socket.use` drop path and the
+origin allowlist end-to-end. Run `pnpm --filter @repo/server test` for the
+complete server suite.

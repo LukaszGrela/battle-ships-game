@@ -201,6 +201,22 @@ export type TStats = {
   activePlayers: number;
 };
 
+/**
+ * Lifetime statistics of a single player. Read from the persistence layer
+ * (MongoDB `players` collection) when it is configured, otherwise from the
+ * in-memory statistics store.
+ */
+export type TPlayerStats = {
+  playerId: string;
+  displayName: string;
+  gamesPlayed: number;
+  wins: number;
+  losses: number;
+  forfeits: number;
+  shots: number;
+  hits: number;
+};
+
 export type TAttackResult =
   | {
       ok: true;

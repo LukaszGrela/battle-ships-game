@@ -15,6 +15,7 @@ import ActiveGameRegistrySingleton from "../active-game-registry";
 import BotRunnerService from "../bot-runner";
 import ClientSessionServiceSingleton from "../client-session.service";
 import GameStatsServiceSingleton from "../game-stats.service";
+import GameEventServiceSingleton from "../game-event.service";
 import { warRoomNames } from "../WarRoomName.service";
 import { WarRoom } from "../WarRoom";
 import type {
@@ -48,6 +49,7 @@ export const restoreStateSnapshot = (
   const sessions = ClientSessionServiceSingleton.getInstance();
   const stats = GameStatsServiceSingleton.getInstance();
   const botRunner = BotRunnerService.getInstance();
+  GameEventServiceSingleton.getInstance().restore(snapshot.events ?? []);
 
   // Grouped up front: a room may only resume with a driver for every bot player
   // it contains, otherwise the restored battle would freeze.
@@ -154,6 +156,15 @@ export const restoreStateSnapshot = (
     restoredIds.add(room.id);
     restoredBots += botPlayers.length;
     rooms.push({ id: room.id, name: room.name, phase, rematchReset });
+  }
+
+  // The log of a room that was not restored belongs to a battle that is over:
+  // it stays readable for the grace period and the housekeeping drops it later.
+  const gameEvents = GameEventServiceSingleton.getInstance();
+  for (const gameId of new Set(
+    gameEvents.list().map((event) => event.gameId),
+  )) {
+    if (!restoredIds.has(gameId)) gameEvents.closeGame(gameId);
   }
 
   let gameStats = 0;

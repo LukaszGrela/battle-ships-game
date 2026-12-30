@@ -17,6 +17,7 @@ import {
   isHitShipStatus,
 } from "../board/BattleShipsBoard";
 import { createEmptyBoard } from "../board/createEmptyBoard";
+import { describe, it, expect, vi } from "vitest";
 
 const createPlayer = (
   id: string,
@@ -290,6 +291,21 @@ describe("BattleShips", () => {
   });
 
   describe("ship placement", () => {
+    it("rejects tampered fleet sizes and ship IDs", () => {
+      const game = new BattleShips(5, [2, 1]);
+      game.addPlayer(createPlayer("p1"));
+      game.addPlayer(createPlayer("p2"));
+
+      expect(
+        game.placeShips("p1", [
+          { ...createPlacedFleet(0 as TCellStatusShipId, 1, 1)[0]!, size: 2 },
+          { ...createPlacedFleet(99 as TCellStatusShipId, 1, 3)[0]!, size: 1 },
+        ]),
+      ).toBe(false);
+
+      expect(game.getPlayer("p1")?.ready).toBe(false);
+    });
+
     it("rejects invalid count, unknown player, and calls outside placement with error events", () => {
       const waitingGame = new BattleShips(5, [1]);
       const waitingEvents = vi.fn();
@@ -672,6 +688,7 @@ describe("BattleShips", () => {
       game.attack("p1", { x: 3, y: 3 });
 
       const rematchRequest: TRematchRequest = {
+        requestId: "rematch-1",
         requestorId: "p2",
         status: "pending",
         name: "Player p2",
@@ -690,6 +707,7 @@ describe("BattleShips", () => {
     it("clears a rematch request when set to undefined", () => {
       const game = createPlacementGame();
       game.setRematchRequest({
+        requestId: "rematch-1",
         requestorId: "p2",
         status: "pending",
         name: "Player p2",

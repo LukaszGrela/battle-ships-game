@@ -10,7 +10,7 @@ import ActiveGameRegistrySingleton from "../../../services/active-game-registry"
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
 import { factoryLeaveGameHandler } from "./leave_game";
-import { createIo, createSocket } from "./__tests/utils";
+import { createIo, createSocket, currentGameOf } from "./__tests/utils";
 
 const activeGames = ActiveGameRegistrySingleton.getInstance();
 const sessionService = ClientSessionServiceSingleton.getInstance();
@@ -45,7 +45,7 @@ const createPlacementRoom = (id: string) => {
 
 const createPlayingRoom = (id: string) => {
   const room = createPlacementRoom(id);
-  const game = (room as any).currentGame;
+  const game = currentGameOf(room);
   game.phase = EGamePhase.Playing;
   game.updatePlayer({ id: "owner", active: true, ready: true });
   game.updatePlayer({ id: "opponent", active: true, ready: true });
@@ -251,7 +251,7 @@ describe("leave_game handler", () => {
     const room = createWaitingRoom("leave-finished");
     const opponent = createPlayer("opponent", "Captain Red");
     room.addPlayer(opponent);
-    const game = (room as any).currentGame;
+    const game = currentGameOf(room);
     game.phase = EGamePhase.Finished;
     game.updatePlayer({ id: "owner", active: true, ready: true });
     game.updatePlayer({ id: "opponent", active: true, ready: true });

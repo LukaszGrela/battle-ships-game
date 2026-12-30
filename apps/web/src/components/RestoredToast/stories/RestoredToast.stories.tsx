@@ -58,13 +58,13 @@ const meta = {
 } satisfies Meta<typeof RestoredToast>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
 /**
  * **Note:** the toast hides itself after 6 s (the real auto-dismiss timer runs
  * in Storybook too).
  */
-export const Restored: Story = {
+export const Restored: TStory = {
   render: () => (
     <ToastState restored>
       <RestoredToast />

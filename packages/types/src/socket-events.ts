@@ -3,6 +3,7 @@ import {
   TShip,
   TAttackResult,
   TStats,
+  TPlayerStats,
   TGameState,
   IPlayer,
   TRematchRequest,
@@ -15,6 +16,7 @@ import {
   TOpenRoomResult,
 } from "./game";
 import { TCoordinate, IClientSession } from "./game-logic";
+import type { IGameEventRecord, IGameHistoryEntry } from "./game-history";
 
 export interface IClientToServerEvents {
   /**
@@ -53,6 +55,41 @@ export interface IClientToServerEvents {
   disconnect_from_server: () => void;
 
   get_stats: (callback: (stats: TStats) => void) => void;
+
+  /**
+   * Lifetime statistics of the calling player.
+   * @param callback statistics of the player, `null` when they are unknown
+   */
+  get_player_stats: (callback: (stats: TPlayerStats | null) => void) => void;
+
+  /**
+   * Ranking of the best players of the server. The numbers come from the
+   * database when MongoDB is enabled, otherwise from the in-memory statistics.
+   * @param callback the ranking, empty when nobody played a game yet
+   */
+  get_leaderboard: (callback: (entries: TPlayerStats[]) => void) => void;
+
+  /**
+   * History of the finished battles, newest first. The numbers come from the
+   * database when MongoDB is enabled, otherwise from the in-memory statistics.
+   * Each battle includes `replayAvailable`, derived from the current event log,
+   * so the client can render replay controls without probing expired entries.
+   * @param callback the battles, empty when there is no battle yet
+   */
+  get_game_history: (callback: (entries: IGameHistoryEntry[]) => void) => void;
+
+  /**
+   * Replay of one battle: the ordered log of the events of the given game.
+   * The battle id (`${roomId}#${battleIndex}`) narrows the log down to that
+   * battle, the plain room id returns the whole log of the room. The log is
+   * pruned when the room is torn down, so an old battle may come back empty.
+   * @param payload identifier of the battle (`roomId` or `${roomId}#${battleIndex}`)
+   * @param callback the events of the battle, empty when the log is gone
+   */
+  get_game_replay: (
+    payload: { gameId: string },
+    callback: (events: IGameEventRecord[]) => void,
+  ) => void;
 
   /**
    * Adds a bot opponent to an existing open game (the "BOT" button in the

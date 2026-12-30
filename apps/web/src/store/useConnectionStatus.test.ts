@@ -2,12 +2,12 @@ import { renderHook, act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { socketMock, listeners } = vi.hoisted(() => {
-  type SocketListener = (...args: unknown[]) => void;
+  type TSocketListener = (...args: unknown[]) => void;
 
-  const listeners: Record<string, SocketListener> = {};
+  const listeners: Record<string, TSocketListener> = {};
   const socketMock = {
     connected: true,
-    on: vi.fn((event: string, callback: SocketListener) => {
+    on: vi.fn((event: string, callback: TSocketListener) => {
       listeners[event] = callback;
       return socketMock;
     }),

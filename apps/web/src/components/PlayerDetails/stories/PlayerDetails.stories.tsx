@@ -45,9 +45,9 @@ const meta = {
 } satisfies Meta<typeof PlayerDetails>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Owner: Story = {
+export const Owner: TStory = {
   decorators: [
     (Story) => (
       <div style={{ width: 420, padding: "2rem 1rem 3rem" }}>
@@ -57,7 +57,7 @@ export const Owner: Story = {
   ],
 };
 
-export const Enemy: Story = {
+export const Enemy: TStory = {
   args: {
     self: enemy,
     enemy: true,
@@ -71,7 +71,7 @@ export const Enemy: Story = {
   ],
 };
 
-export const EnemyReady: Story = {
+export const EnemyReady: TStory = {
   args: {
     self: { ...enemy, ready: true },
     enemy: true,
@@ -86,7 +86,7 @@ export const EnemyReady: Story = {
   ],
 };
 
-export const EnemyLeft: Story = {
+export const EnemyLeft: TStory = {
   args: {
     self: { ...enemy, active: false, ready: true },
     enemy: true,
@@ -100,7 +100,7 @@ export const EnemyLeft: Story = {
   ],
 };
 
-export const BotOpponent: Story = {
+export const BotOpponent: TStory = {
   args: {
     self: {
       id: "bot-hard",
@@ -122,7 +122,7 @@ export const BotOpponent: Story = {
   ],
 };
 
-export const BotSmallOpponent: Story = {
+export const BotSmallOpponent: TStory = {
   parameters: {
     viewport: { defaultViewport: "iphone6" },
     docs: { story: { inline: false, height: "658px" } },
@@ -141,7 +141,7 @@ export const BotSmallOpponent: Story = {
   },
 };
 
-export const Loser: Story = {
+export const Loser: TStory = {
   args: {
     result: "lost",
     phase: EGamePhase.Finished,
@@ -155,7 +155,7 @@ export const Loser: Story = {
   ],
 };
 
-export const Winner: Story = {
+export const Winner: TStory = {
   args: {
     result: "win",
     phase: EGamePhase.Finished,
@@ -169,7 +169,7 @@ export const Winner: Story = {
   ],
 };
 
-export const WinnerOfManyBattles: Story = {
+export const WinnerOfManyBattles: TStory = {
   args: {
     result: "win",
     phase: EGamePhase.Finished,
@@ -201,7 +201,7 @@ export const WinnerOfManyBattles: Story = {
   },
 };
 
-export const GameHeader: Story = {
+export const GameHeader: TStory = {
   args: {
     result: "win",
     phase: EGamePhase.Finished,
@@ -231,7 +231,7 @@ export const GameHeader: Story = {
   },
 };
 
-export const GameHeaderSmall: Story = {
+export const GameHeaderSmall: TStory = {
   parameters: {
     viewport: { defaultViewport: "iphone6" },
     docs: { story: { inline: false, height: "658px" } },

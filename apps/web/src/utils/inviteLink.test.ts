@@ -66,8 +66,6 @@ describe("inviteLink", () => {
   });
 
   it("builds a join URL on the current origin", () => {
-    expect(buildInviteUrl("a/b")).toBe(
-      `${window.location.origin}/join/a%2Fb`,
-    );
+    expect(buildInviteUrl("a/b")).toBe(`${window.location.origin}/join/a%2Fb`);
   });
 });

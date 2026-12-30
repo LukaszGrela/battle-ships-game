@@ -67,6 +67,11 @@ export const factoryAttackCoordinateHandler = (
           ok: false,
           message: "Cell already attacked",
         });
+      } else if (isCellFailure(result)) {
+        callback?.({
+          ok: false,
+          message: "Invalid attack coordinate",
+        });
       } else {
         dataTampered(io, socket);
       }
@@ -74,7 +79,10 @@ export const factoryAttackCoordinateHandler = (
     } else {
       //
       if (isDestroyedShipStatus(result)) {
-        const ship = warRoom.identifyShip(clientSession.id, result);
+        const opponentId = warRoom.getOpponent(clientSession.id)?.id;
+        const ship = opponentId
+          ? warRoom.identifyShip(opponentId, result)
+          : undefined;
         callback?.({
           ok: true,
           status: result,

@@ -81,6 +81,90 @@ describe("services/state/http", () => {
       status: "ok",
       version: "0.4.2",
     });
+    expect(JSON.parse(res.body).mongo).toMatchObject({
+      enabled: false,
+      connected: false,
+    });
+  });
+
+  it("reports the database in the health probe", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: true,
+        latencyMs: 3,
+        database: "battle_ships_state",
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "ok",
+      mongo: {
+        enabled: true,
+        connected: true,
+        latencyMs: 3,
+        database: "battle_ships_state",
+      },
+    });
+  });
+
+  it("reports the topology of the database in the health probe", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: true,
+        database: "battle_ships_state",
+        topology: "replica-set",
+        replicaSet: "rs0",
+        transactions: true,
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).mongo).toMatchObject({
+      topology: "replica-set",
+      replicaSet: "rs0",
+      transactions: true,
+    });
+  });
+
+  it("answers with 503 when the database is unreachable", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => ({
+        enabled: true,
+        connected: false,
+        error: "mongo-unreachable",
+      }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "degraded",
+      mongo: { enabled: true, connected: false },
+    });
+  });
+
+  it("reports a failing database probe as degraded", async () => {
+    const { handler } = createHandler({
+      getMongoStatus: async () => {
+        throw new Error("mongo down");
+      },
+    });
+
+    const res = await call(handler, { method: "GET", url: "/health" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "degraded",
+      mongo: { enabled: true, connected: false },
+    });
   });
 
   it("hides the save endpoint without a token", async () => {
@@ -148,6 +232,51 @@ describe("services/state/http", () => {
 
     expect(res.statusCode).toBe(200);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves the readiness probe", async () => {
+    const { handler } = createHandler({
+      getReady: async () => ({ ready: true }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/ready" });
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({ status: "ready" });
+  });
+
+  it("answers with 503 when the server is not ready", async () => {
+    const { handler } = createHandler({
+      getReady: async () => ({ ready: false, reason: "mongo-unreachable" }),
+    });
+
+    const res = await call(handler, { method: "GET", url: "/ready" });
+
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "not-ready",
+      reason: "mongo-unreachable",
+    });
+  });
+
+  it("serves the metrics in the Prometheus format", async () => {
+    const { handler } = createHandler({
+      getMetrics: () => "battleship_state_save_total 1\n",
+    });
+
+    const res = await call(handler, { method: "GET", url: "/metrics" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("battleship_state_save_total 1");
+    expect(res.headers["content-type"]).toContain("text/plain");
+  });
+
+  it("hides the metrics when they are not configured", async () => {
+    const { handler } = createHandler();
+
+    const res = await call(handler, { method: "GET", url: "/metrics" });
+
+    expect(res.statusCode).toBe(404);
   });
 
   it("keeps unknown paths at 404", async () => {

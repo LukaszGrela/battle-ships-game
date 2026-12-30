@@ -116,6 +116,106 @@ A record keeps the room identity and name, the battle index, the finish timestam
 
 The store lives in server memory. With state persistence enabled (see below) the records are part of the snapshot and survive a restart; without it the lifetime counter resets together with the rooms. Replacing it with a database means implementing `IGameStatsService` and keeping the existing singleton.
 
+## MongoDB backend
+
+The server can keep its state and the player statistics in MongoDB instead of the file snapshot. The backend is opt-in: set `MONGO_URI` and the server switches over on startup.
+
+| Variable                            | Default             | Meaning                                                         |
+| ----------------------------------- | ------------------- | --------------------------------------------------------------- |
+| `MONGO_URI`                         | –                   | Connection string; when it is missing the file snapshot is used |
+| `MONGO_DB_NAME`                     | `battle_ships_game` | Database name                                                   |
+| `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000`              | How long the driver waits for a reachable server                |
+| `HOUSEKEEPING_INTERVAL_MS`          | `900000`            | Interval of the housekeeping pass (15 min)                      |
+| `GAME_EVENTS_RETENTION_DAYS`        | `30`                | How long the game event log is kept                             |
+| `SESSION_RETENTION_DAYS`            | `1`                 | How long a client session is kept                               |
+
+With MongoDB enabled the server stores the rooms, the client sessions, the bot states, the finished battles, the game events and the player records in the `battle_ships_game` database, and the snapshot file is not used at all. The player records live in the `players` collection and hold the lifetime statistics (`gamesPlayed`, `wins`, `losses`, `forfeits`, `shots`, `hits`) that the lobby `StatsContainer` displays; the client reads them with the `get_player_stats` socket event. The ranking of the ten best players is read with the `get_leaderboard` socket event and shown in the lobby `LeaderboardContainer`.
+
+For local development, start the MongoDB service and set these values in
+`apps/server/.env`:
+
+```dotenv
+MONGO_URI=mongodb://127.0.0.1:27017/battle_ships_game
+MONGO_DB_NAME=battle_ships_game
+```
+
+Then run `pnpm dev` from the repository root. The server automatically loads
+`apps/server/.env`; remove `MONGO_URI` to use the file-backed state instead.
+
+### Local replica set
+
+A standalone MongoDB instance is sufficient for development, but a replica set
+is recommended because it exercises the server's transactional snapshot path.
+A snapshot saves all state collections atomically, while a standalone instance
+falls back to collection-by-collection writes.
+
+To start a temporary single-node replica set on macOS:
+
+```sh
+mkdir -p /tmp/mongodb-rs-data
+
+mongod \
+  --dbpath /tmp/mongodb-rs-data \
+  --port 27019 \
+  --bind_ip 127.0.0.1 \
+  --replSet rs0 \
+  --logpath /tmp/mongodb-rs.log \
+  --fork
+
+mongosh 'mongodb://127.0.0.1:27019/admin?directConnection=true' --quiet --eval '
+  rs.initiate({
+    _id: "rs0",
+    members: [{ _id: 0, host: "127.0.0.1:27019" }]
+  })
+'
+```
+
+Then replace the local MongoDB values in `apps/server/.env` with:
+
+```dotenv
+MONGO_URI=mongodb://127.0.0.1:27019/battle_ships_game?replicaSet=rs0
+MONGO_DB_NAME=battle_ships_game
+```
+
+Run `pnpm dev` to use the replica set. The transaction support and topology are
+reported by `GET /health` as `mongo.transactions=true` and
+`mongo.topology="replica-set"`.
+
+To run the MongoDB integration suite against the same instance:
+
+```sh
+cd apps/server
+MONGO_TEST_URI="mongodb://127.0.0.1:27019/battle_ships_state_test?replicaSet=rs0" \
+  pnpm test:mongo
+```
+
+Stop and remove the temporary replica set with:
+
+```sh
+mongod --dbpath /tmp/mongodb-rs-data --shutdown
+rm -rf /tmp/mongodb-rs-data
+rm -f /tmp/mongodb-rs.log
+```
+
+The event log and the sessions are cleaned up automatically: both collections carry an `expiresAt` date with a TTL index, and a housekeeping pass every `HOUSEKEEPING_INTERVAL_MS` removes the events of games that are already closed. The lifetime counters of a player are merged monotonically, so a pruned event log never lowers `shots` and `hits`.
+
+### Fault tolerance and observability
+
+| Variable                             | Default  | Meaning                                                            |
+| ------------------------------------ | -------- | ------------------------------------------------------------------ |
+| `MONGO_RETRY_ATTEMPTS`               | `3`      | Retries of a transient database error (`1` disables)               |
+| `MONGO_RETRY_BASE_DELAY_MS`          | `100`    | Delay of the first retry; it doubles with every attempt            |
+| `MONGO_RETRY_MAX_DELAY_MS`           | `2000`   | Upper bound of a single retry delay                                |
+| `METRICS_ENABLED`                    | `true`   | Whether `GET /metrics` answers                                     |
+| `STATE_ALERT_WEBHOOK_URL`            | –        | Target of the alert webhook; without it the alerts are only logged |
+| `STATE_ALERT_SAVE_FAILURE_THRESHOLD` | `3`      | Failed saves in a row that raise `state.save.failing`              |
+| `STATE_ALERT_STALE_SAVE_MS`          | `300000` | Age of the last successful save that raises `state.save.stale`     |
+| `STATE_ALERT_COOLDOWN_MS`            | `60000`  | Minimal distance between two identical alerts                      |
+
+A transient database failure (a broken connection, a server that is still electing a primary) is retried with an exponential backoff and a jitter of ±25 %; a permanent failure (a rejected document, a broken schema) is not retried at all. The server exposes the counters of the saves, the restores and the database operations on `/metrics` in the Prometheus text format, and raises three alerts about its own state: `state.save.failing`, `state.save.recovered` and `state.save.stale`.
+
+The details are in [`docs/operations.md`](./docs/operations.md).
+
 ## Server state persistence
 
 A restart (deploy, `systemctl restart`, reboot) no longer wipes battles in progress: the server writes a snapshot of its runtime state to disk and restores it during startup, before the first socket handshake is handled.
@@ -149,13 +249,33 @@ Write triggers:
 
 ### HTTP endpoints
 
-| Endpoint                    | Auth                                                        | Response                                                       |
-| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version }`         |
-| `POST /admin/state/save`    | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, savedAt, rooms, sessions, gameStats }`            |
-| `POST /admin/state/restart` | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, announced, savedAt, rooms, sessions, gameStats }` |
+| Endpoint                    | Auth                                                        | Response                                                                                                       |
+| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /health`               | none                                                        | `{ status, uptime, timestamp, clientsCount, version, mongo }`                                                  |
+| `GET /ready`                | none                                                        | `{ status, reason, timestamp }` — `503` while restoring, after a failed restore or when MongoDB is unreachable |
+| `GET /metrics`              | none                                                        | Prometheus text format (version 0.0.4); `404` when `METRICS_ENABLED=false`                                     |
+| `POST /admin/state/save`    | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, savedAt, rooms, sessions, gameStats }`                                                            |
+| `POST /admin/state/restart` | `x-state-token: <token>` or `Authorization: Bearer <token>` | `{ ok: true, announced, savedAt, rooms, sessions, gameStats }`                                                 |
 
 A missing token, a wrong token, a wrong method and an unknown path all return a bare `404` with an empty body, so the endpoint cannot be discovered by probing. A genuine save failure with a valid token returns `500`, which only the authenticated caller can see.
+
+`GET /health` is public and reports the database as well: the `mongo` field carries `enabled` and `connected`, and — when the database answered — also `latencyMs` and `database`. A server without MongoDB reports `enabled: false` and stays `ok`; a server that is configured but cannot reach the database answers `503` with `status: "degraded"`, so a load balancer can take it out of rotation. A failing status probe never breaks the endpoint: the error is logged and reported as `mongo-unreachable`.
+
+## Battle history and replay
+
+The finished battles and the event log can be read back through the repository (`GameRepositoryService`), which merges two sources:
+
+- with MongoDB enabled, the `game_stats` collection (finished battles) and the `game_events` collection (event log);
+- always the memory of the running process, because the battles of the current process are only written to the database with the next snapshot.
+
+A failing database read is logged and the other source is used, so a broken MongoDB never empties the history.
+
+Two socket events expose the history to the client:
+
+- `get_game_history` — the finished battles, newest first, at most 20 entries: room id and name, battle index, finish timestamp, forfeit flag and the result of every player.
+- `get_game_replay` — the ordered event log of one battle, addressed by the room id or by the battle id (`<roomId>#<battleIndex>`).
+
+The lobby renders the list in `GameHistoryContainer`; the "Replay" button loads the event log of the selected battle. Because the event log is pruned, the replay of an old battle can be empty while its entry is still listed.
 
 ## Deployment on a server (controlled restart)
 
@@ -305,6 +425,13 @@ The snapshot stays on disk. A build without state support simply ignores it; res
 - do not put `STATE_DIR` inside the repository or inside `apps/server/dist`;
 - a restart loop inside the 90 s reconnect window forfeits the players anyway, because the second disconnect happens before they can come back.
 
+## Documentation
+
+- [`docs/deployment.md`](./docs/deployment.md) — production deployment with MongoDB: the environment variables, the database and its user, the collections and indexes, the systemd unit, the health probes (`/health`, `/ready`, `/metrics`) and the backup.
+- [`docs/migration.md`](./docs/migration.md) — the cutover from the file snapshot to MongoDB: what is migrated and what is not, the migration script, the cutover steps, the verification and the rollback.
+- [`docs/operations.md`](./docs/operations.md) — day-two operations: the metrics and how to read them, the Prometheus scrape configuration, the alerts of the server, the behaviour of a failing database and a troubleshooting runbook.
+- [`docs/evennode.md`](./docs/evennode.md) — deployment on EvenNode: the MongoDB of the platform (`APP_CONFIG` and the password), the environment of the app, the write lease that keeps exactly one instance the writer during a restart, and the checklist for the admin console.
+
 ## Shared contracts
 
 The game contract is defined in the shared types package. It includes the room lifecycle phases, session shape, and all Socket.IO events used by the server and web client.
@@ -333,6 +460,26 @@ The suite covers reconnect restoration, room lifecycle transitions, disconnect h
   <img src="./docs/03-placement-desktop.png" width="800" alt="Ship placement screen" />
 </p>
 <p align="center">
+  <img src="./docs/03-placement-mobile.png" width="320" alt="Ship placement screen on mobile" />
+</p>
+
+<p align="center">
+  <img src="./docs/call-a-mate-desktop.png" width="800" alt="Call a mate invite flow" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-mobile.png" width="320" alt="Call a mate invite flow on mobile" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-invitation.png" width="800" alt="Call a mate invitation" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-lobby.png" width="800" alt="Call a mate - Invitation in the lobby" />
+</p>
+<p align="center">
+  <img src="./docs/call-a-mate-lobby-mobile.png" width="320" alt="Call a mate - Invitation in the lobby on mobile" />
+</p>
+
+<p align="center">
   <img src="./docs/04-game-opponents-turn.png" width="800" alt="Game screen" />
   <img src="./docs/04-game-your-turn.png" width="800" alt="Game screen" />
   <img src="./docs/04-game-hit.png" width="800" alt="Game screen" />
@@ -341,5 +488,8 @@ The suite covers reconnect restoration, room lifecycle transitions, disconnect h
   <img src="./docs/04-game-with-bot.png" width="800" alt="Game screen - game with bot" />
 </p>
 <p align="center">
-  <img src="./docs/05-victory.png" width="800" alt="Victory" />
+  <img src="./docs/05-game-over.png" width="800" alt="Game Over" />
+</p>
+<p align="center">
+  <img src="./docs/05-game-over-mobile.png" width="320" alt="Game Over - mobile" />
 </p>

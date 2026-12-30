@@ -28,9 +28,9 @@ const meta = {
 } satisfies Meta<typeof Button>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Primary: Story = {
+export const Primary: TStory = {
   args: { type: "primary" },
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Fire!" });
@@ -39,11 +39,11 @@ export const Primary: Story = {
   },
 };
 
-export const Secondary: Story = {
+export const Secondary: TStory = {
   args: { type: "secondary", children: "Cancel" },
 };
 
-export const WithIcon: Story = {
+export const WithIcon: TStory = {
   args: {
     type: "secondary",
     children: (
@@ -55,11 +55,11 @@ export const WithIcon: Story = {
   },
 };
 
-export const Disabled: Story = {
+export const Disabled: TStory = {
   args: { type: "danger", disabled: true, children: "Surrender" },
 };
 
-export const Sizes: Story = {
+export const Sizes: TStory = {
   name: "Size",
   render: (args) => (
     <div

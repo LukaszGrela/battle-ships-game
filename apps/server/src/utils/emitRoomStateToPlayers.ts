@@ -10,7 +10,7 @@ import { BotRunnerService } from "../bots";
 import { scheduleFinishedRoomCleanup } from "./roomLifecycle";
 import { ensureRematchTimeout } from "./rematchTimeout";
 import { recordFinishedGame } from "./recordFinishedGame";
-import { emitStats } from "./emitStats";
+import { emitStatsAfterGameEventFlush } from "./emitStats";
 
 export function emitRoomStateToPlayers(
   io: Server<IClientToServerEvents, IServerToClientEvents>,
@@ -76,7 +76,7 @@ export function emitRoomStateToPlayers(
     // keeps the statistics independent of how the game ended; the recorder is
     // idempotent, so the second player's broadcast does not double count.
     if (recordFinishedGame(roomId)?.recorded) {
-      emitStats(io);
+      void emitStatsAfterGameEventFlush(io);
     }
   }
 

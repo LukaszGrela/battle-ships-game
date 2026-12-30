@@ -36,7 +36,7 @@ export const recordFinishedGame = (
     result: player.id === summary.winnerId ? "win" : "lost",
   }));
 
-  return GameStatsServiceSingleton.getInstance().recordGame({
+  const result = GameStatsServiceSingleton.getInstance().recordGame({
     id,
     roomId,
     roomName: warRoom.name,
@@ -48,6 +48,16 @@ export const recordFinishedGame = (
     meta: {
       winnerId: summary.winnerId,
       loserId: summary.loserId ?? null,
+      firstBloodPlayerId: summary.firstBloodPlayerId,
+      firstKillPlayerId: summary.firstKillPlayerId,
     },
   });
+
+  // The statistics are idempotent, so the end-of-battle marker in the game
+  // log follows the same key: one marker per battle, also for a bot game.
+  if (result.recorded) {
+    warRoom.recordBattleFinished();
+  }
+
+  return result;
 };

@@ -23,9 +23,9 @@ const meta = {
 } satisfies Meta<typeof RoomNameInput>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Interactive: Story = {
+export const Interactive: TStory = {
   render: (args) => {
     const [value, setValue] = useState(args.value);
 
@@ -48,18 +48,18 @@ export const Interactive: Story = {
   },
 };
 
-export const Invalid: Story = {
+export const Invalid: TStory = {
   args: { status: "invalid", value: "A" },
 };
 
-export const Pending: Story = {
+export const Pending: TStory = {
   args: { status: "pending", value: "Gulf-Broadside" },
 };
 
-export const Valid: Story = {
+export const Valid: TStory = {
   args: { status: "valid", value: "Gulf-Broadside" },
 };
 
-export const Taken: Story = {
+export const Taken: TStory = {
   args: { status: "taken", value: "Gulf-Broadside" },
 };

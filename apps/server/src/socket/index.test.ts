@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EGamePhase, IPlayer } from "@repo/types";
+import {
+  EGamePhase,
+  IClientToServerEvents,
+  IPlayer,
+  IServerToClientEvents,
+} from "@repo/types";
+import { Server } from "socket.io";
 import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import ClientSessionServiceSingleton from "../services/client-session.service";
 import ActiveUsersServiceSingleton from "../services/users.service";
@@ -70,7 +76,10 @@ describe("factoryConnectHandler", () => {
   });
 
   it("creates a session and emits lobby state for a fresh connection", () => {
-    const io = { emit: vi.fn() } as any;
+    const io = { emit: vi.fn() } as unknown as Server<
+      IClientToServerEvents,
+      IServerToClientEvents
+    >;
     const socket = createSocket("new-player", "new-socket");
 
     factoryConnectHandler(io)(socket);
@@ -104,7 +113,7 @@ describe("factoryConnectHandler", () => {
     const io = {
       emit: vi.fn(),
       to: vi.fn().mockReturnValue({ emit: vi.fn() }),
-    } as any;
+    } as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
     const socket = createSocket("owner", "live-socket");
 
     factoryConnectHandler(io)(socket);

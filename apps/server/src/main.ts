@@ -32,21 +32,29 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
     } catch (err) {
       throw new Error(
         `Invalid regex in ALLOWED_ORIGINS: ${pattern} (${(err as Error).message})`,
+        { cause: err },
       );
     }
   });
 
-const { httpServer, io, ready, stateFilePath, saveState, getVersion } =
+const { httpServer, io, ready, stateBackend, saveState, getVersion, close } =
   createGameServer({
     instrumentAdminUi: isDev(),
     logger: isDev() ? { warn: console.warn } : undefined,
     allowedOrigins: ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS : undefined,
+    onLeaseLost: () => {
+      console.error(
+        "[shutdown] the write lease was lost, another instance owns the state",
+      );
+      // The other instance is the writer now - this process must not serve.
+      setTimeout(() => process.exit(1), 500);
+    },
   });
 
 void ready.then((report) => {
   if (report.restored) {
     console.log(
-      `State restored from ${stateFilePath} (saved ${report.savedAt}):`,
+      `State restored from ${stateBackend ?? "memory"} (saved ${report.savedAt}):`,
       `${report.rooms.length} room(s),`,
       `${report.sessions} session(s),`,
       `${report.gameStats} result(s)`,
@@ -67,8 +75,8 @@ httpServer.listen(PORT, "0.0.0.0", async () => {
     "version:",
     await getVersion(),
   );
-  if (stateFilePath) {
-    console.log("State persistence:", stateFilePath);
+  if (stateBackend) {
+    console.log("State persistence:", stateBackend);
   }
   if (!isDev()) {
     console.log("process.env.ALLOWED_ORIGINS:", process.env.ALLOWED_ORIGINS);
@@ -122,9 +130,17 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
   }
 
   try {
-    await httpServer.close();
+    // `close()` releases the write lease, so the next instance can take it
+    // over right away instead of waiting for the lease to expire.
+    await close();
   } catch (error) {
     console.error("[shutdown] server close failed:", error);
+  }
+
+  try {
+    await httpServer.close();
+  } catch (error) {
+    console.error("[shutdown] http server close failed:", error);
   }
 
   clearTimeout(forced);

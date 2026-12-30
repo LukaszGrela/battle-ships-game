@@ -2,6 +2,7 @@ import styles from "./AvailableShips.module.css";
 import { TShip } from "@repo/types";
 import { FC, ReactNode, useCallback } from "react";
 import { Button } from "../Button/Button";
+import { getShipName } from "../../utils/ships/getShipName";
 
 export const AvailableShips: FC<{
   ships: (TShip & { type: "pending" })[];
@@ -43,6 +44,7 @@ export const AvailableShips: FC<{
             >
               <Ship size={size} />
               <span className={styles.Option_label}>{size}</span>
+              <span className={styles.Option_name}>{getShipName(size)}</span>
             </Button>
           );
         })}

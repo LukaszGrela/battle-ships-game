@@ -148,6 +148,7 @@ export const GamePlacement: FC = () => {
             })
           | undefined;
         if (selection) {
+          setError("");
           if (selection.placed) {
             setOrientationChange(selection.orientation);
           }
@@ -205,7 +206,7 @@ export const GamePlacement: FC = () => {
         });
       }
     },
-    [availableShips, setAvailableShips],
+    [availableShips, setAvailableShips, setError],
   );
 
   const placeShipHandler = useCallback(
@@ -279,6 +280,7 @@ export const GamePlacement: FC = () => {
                   }
                 }
               });
+              setError("");
             } else {
               if (selection.placed) {
                 // restore previous location

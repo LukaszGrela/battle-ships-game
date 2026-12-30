@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 /** `CSSProperties` nie zna własnych właściwości CSS, więc dokładamy sygnaturę. */
-export type CSSVars = CSSProperties & Record<`--${string}`, string>;
+export type TCSSVars = CSSProperties & Record<`--${string}`, string>;
 
 /**
  * Pełny zestaw zmiennych CSS wstążki, które da się ustawić z formularza.
@@ -10,7 +10,7 @@ export type CSSVars = CSSProperties & Record<`--${string}`, string>;
  * `padding`, `boxShadow`, `transition`) przyjmują dowolny CSS — także `var(...)`
  * i `calc(...)`. Pusty string oznacza „nie nadpisuj”, czyli wartość z motywu.
  */
-export interface RibbonConfig {
+export interface IRibbonConfig {
   /* Lewe zakończenie */
   leftXOffset: number;
   leftYOffset: number;
@@ -53,7 +53,7 @@ export interface RibbonConfig {
 }
 
 /** Wartości z `Ribbon.module.css` — punkt odniesienia dla „tylko zmienione”. */
-export const RIBBON_DEFAULTS: RibbonConfig = {
+export const RIBBON_DEFAULTS: IRibbonConfig = {
   leftXOffset: 1,
   leftYOffset: 1,
   foldLeftHeight: 3,
@@ -90,7 +90,7 @@ export const RIBBON_DEFAULTS: RibbonConfig = {
 };
 
 /** Preset „Swallowtail” — asymetryczne, kolorowe zakończenia. */
-export const SWALLOWTAIL_CONFIG: RibbonConfig = {
+export const SWALLOWTAIL_CONFIG: IRibbonConfig = {
   ...RIBBON_DEFAULTS,
 
   leftXOffset: 2.75,
@@ -112,7 +112,7 @@ export const SWALLOWTAIL_CONFIG: RibbonConfig = {
   backgroundRight: "#185f78",
   shadowRight: "#0b394a",
 };
-export const AVATAR_CONFIG: RibbonConfig = {
+export const AVATAR_CONFIG: IRibbonConfig = {
   ...RIBBON_DEFAULTS,
   /*
     --ribbon-left-y-offset: 0.25rem;
@@ -166,16 +166,16 @@ export const RIBBON_GROUPS = [
   "Zaawansowane",
 ] as const;
 
-export type RibbonGroup = (typeof RIBBON_GROUPS)[number];
+export type TRibbonGroup = (typeof RIBBON_GROUPS)[number];
 
-export type RibbonControl = "range" | "color" | "text";
+export type TRibbonControl = "range" | "color" | "text";
 
-export interface RibbonField {
-  key: keyof RibbonConfig;
+export interface IRibbonField {
+  key: keyof IRibbonConfig;
   label: string;
   cssVar: string;
-  group: RibbonGroup;
-  control: RibbonControl;
+  group: TRibbonGroup;
+  control: TRibbonControl;
   min?: number;
   max?: number;
   step?: number;
@@ -188,7 +188,7 @@ export interface RibbonField {
  * Jedno źródło prawdy dla formularza, panelu Controls i serializacji CSS.
  * Kolejność wpisów = kolejność pól w formularzu.
  */
-export const RIBBON_FIELDS: RibbonField[] = [
+export const RIBBON_FIELDS: IRibbonField[] = [
   /* Lewe zakończenie */
   {
     key: "leftXOffset",
@@ -468,8 +468,8 @@ export const RIBBON_FIELDS: RibbonField[] = [
 
 /** Odpowiedniki pól po obu stronach wstążki. */
 export const RIBBON_SIDE_PAIRS: {
-  left: keyof RibbonConfig;
-  right: keyof RibbonConfig;
+  left: keyof IRibbonConfig;
+  right: keyof IRibbonConfig;
 }[] = [
   { left: "leftXOffset", right: "rightXOffset" },
   { left: "leftYOffset", right: "rightYOffset" },
@@ -483,7 +483,7 @@ export const RIBBON_SIDE_PAIRS: {
 
 /** Para kluczy „skąd → dokąd” dla wybranej strony źródłowej. */
 const sideKeys = (
-  pair: { left: keyof RibbonConfig; right: keyof RibbonConfig },
+  pair: { left: keyof IRibbonConfig; right: keyof IRibbonConfig },
   from: "left" | "right",
 ) =>
   from === "left"
@@ -500,12 +500,12 @@ const sideKeys = (
  *                    `false` — pełne lustro, łącznie z resetem do domyślnych
  */
 export const copyRibbonSide = (
-  config: RibbonConfig,
+  config: IRibbonConfig,
   from: "left" | "right",
   { onlyChanged = true }: { onlyChanged?: boolean } = {},
-): RibbonConfig => {
+): IRibbonConfig => {
   const next = { ...config };
-  const target = next as Record<keyof RibbonConfig, string | number>;
+  const target = next as Record<keyof IRibbonConfig, string | number>;
 
   for (const pair of RIBBON_SIDE_PAIRS) {
     const { source, target: destination } = sideKeys(pair, from);
@@ -521,7 +521,7 @@ export const copyRibbonSide = (
 
 /** Ile wartości przeniesie `copyRibbonSide` w trybie „tylko zmienione”. */
 export const countRibbonSideChanges = (
-  config: RibbonConfig,
+  config: IRibbonConfig,
   from: "left" | "right",
 ): number =>
   RIBBON_SIDE_PAIRS.filter((pair) => {
@@ -534,8 +534,8 @@ export const countRibbonSideChanges = (
  * Zwraca `null`, gdy zmiennej nie należy w ogóle emitować (pusty tekst).
  */
 export const formatValue = (
-  field: RibbonField,
-  value: RibbonConfig[keyof RibbonConfig],
+  field: IRibbonField,
+  value: IRibbonConfig[keyof IRibbonConfig],
 ): string | null => {
   if (typeof value === "number") {
     if (field.unsetAtZero && value === 0) return "unset";
@@ -550,8 +550,8 @@ export const formatValue = (
  * Konfiguracja → właściwości inline dla `<Ribbon style={...} />`.
  * Inline style wygrywa z `@layer Ribbon`, więc efekty widać natychmiast.
  */
-export const toCssVars = (config: Partial<RibbonConfig> = {}): CSSVars => {
-  const merged: RibbonConfig = { ...RIBBON_DEFAULTS, ...config };
+export const toCssVars = (config: Partial<IRibbonConfig> = {}): TCSSVars => {
+  const merged: IRibbonConfig = { ...RIBBON_DEFAULTS, ...config };
   const vars: Record<string, string> = {};
 
   for (const field of RIBBON_FIELDS) {
@@ -559,7 +559,7 @@ export const toCssVars = (config: Partial<RibbonConfig> = {}): CSSVars => {
     if (value !== null) vars[field.cssVar] = value;
   }
 
-  return vars as CSSVars;
+  return vars as TCSSVars;
 };
 
 /**
@@ -570,7 +570,7 @@ export const toCssVars = (config: Partial<RibbonConfig> = {}): CSSVars => {
  * @param onlyChanged pomiń wartości równe domyślnym z `Ribbon.module.css`
  */
 export const toCssRule = (
-  config: RibbonConfig,
+  config: IRibbonConfig,
   selector = ".Swallowtail",
   onlyChanged = false,
 ): string => {
@@ -586,7 +586,7 @@ export const toCssRule = (
 };
 
 /** Konfiguracja → fragment JSX z `style={{ ... }}` (do wklejenia w kod). */
-export const toJsxStyle = (config: RibbonConfig): string => {
+export const toJsxStyle = (config: IRibbonConfig): string => {
   const entries = Object.entries(toCssVars(config))
     .map(([name, value]) => `  "${name}": "${value}",`)
     .join("\n");
@@ -597,9 +597,9 @@ export const toJsxStyle = (config: RibbonConfig): string => {
 /* ── Wklejanie gotowego stylu ───────────────────────────────────────────── */
 
 /** Wynik parsowania wklejonych zmiennych CSS wstążki. */
-export interface ParsedRibbonStyle {
+export interface IParsedRibbonStyle {
   /** Rozpoznane wartości — nadpisują tylko te pola, które były w tekście. */
-  config: Partial<RibbonConfig>;
+  config: Partial<IRibbonConfig>;
   /** Nazwy zmiennych zapisanych w konfiguracji (kolejność formularza). */
   applied: string[];
   /** Zmienne wstążki, których wartości nie da się zapisać w formularzu. */
@@ -622,7 +622,7 @@ const RESET_KEYWORDS = new Set([
   "none",
 ]);
 
-const FIELD_BY_CSS_VAR = new Map<string, RibbonField>(
+const FIELD_BY_CSS_VAR = new Map<string, IRibbonField>(
   RIBBON_FIELDS.map((field) => [field.cssVar, field]),
 );
 
@@ -664,10 +664,10 @@ const lengthToRem = (value: string): number | null => {
  * deklaracji, a także fragment JSX z `style={{ … }}` — czyli dokładnie to, co
  * pokazuje pole „Konfiguracja”. Pola nieobecne w tekście zostają bez zmian.
  */
-export const parseRibbonCssVars = (input: string): ParsedRibbonStyle => {
-  const config: Partial<RibbonConfig> = {};
+export const parseRibbonCssVars = (input: string): IParsedRibbonStyle => {
+  const config: Partial<IRibbonConfig> = {};
   const applied: string[] = [];
-  const rejected: ParsedRibbonStyle["rejected"] = [];
+  const rejected: IParsedRibbonStyle["rejected"] = [];
   const unknown = new Set<string>();
 
   const source = input.replace(/\/\*[\s\S]*?\*\//g, "");

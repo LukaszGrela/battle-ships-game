@@ -29,14 +29,19 @@ export const Cell: FC<TCell> = ({
   frameIndex = 0,
   ...interactiveProps
 }) => {
-  const Tag = interactiveProps.isInteractive ? "button" : "div";
+  const alreadyAttacked =
+    status === miss ||
+    isHitShipStatus(status) ||
+    isDestroyedShipStatus(status);
+  const interactive = interactiveProps.isInteractive && !alreadyAttacked;
+  const Tag = interactive ? "button" : "div";
   const handleClick = useCallback(
     (e: MouseEvent) => {
       const modifier = e.ctrlKey || e.metaKey;
-      if (interactiveProps.isInteractive)
+      if (interactiveProps.isInteractive && !alreadyAttacked)
         interactiveProps.onClick(coords, modifier);
     },
-    [coords, interactiveProps],
+    [coords, interactiveProps, alreadyAttacked],
   );
 
   const style = useMemo((): CSSProperties | undefined => {
@@ -72,8 +77,8 @@ export const Cell: FC<TCell> = ({
 
       className={styles.Cell}
       data-disabled={disabled ? "" : undefined}
-      data-interactive={interactiveProps.isInteractive ? "" : undefined}
-      onClick={interactiveProps.isInteractive ? handleClick : undefined}
+      data-interactive={interactive ? "" : undefined}
+      onClick={interactive ? handleClick : undefined}
 
       data-type={status === empty ? undefined : statusValue}
 

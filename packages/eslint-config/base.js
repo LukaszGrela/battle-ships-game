@@ -24,6 +24,27 @@ export const config = [
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }
       ],
       "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/naming-convention": [
+        "warn",
+        // Interfaces start with "I", e.g. IGameState
+        {
+          selector: "interface",
+          format: ["PascalCase"],
+          prefix: ["I"],
+        },
+        // Enums start with "E", e.g. EShipType
+        {
+          selector: "enum",
+          format: ["PascalCase"],
+          prefix: ["E"],
+        },
+        // Type aliases start with "T", e.g. TCoordinates
+        {
+          selector: "typeAlias",
+          format: ["PascalCase"],
+          prefix: ["T"],
+        },
+      ],
     },
   },
   {

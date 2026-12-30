@@ -18,9 +18,9 @@ const meta = {
 } satisfies Meta<typeof Modal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {
+export const Default: TStory = {
   args: {
     title: "Modal",
     open: false,
@@ -36,7 +36,7 @@ export const Default: Story = {
   },
 };
 
-export const Footer: Story = {
+export const Footer: TStory = {
   args: {
     title: "Modal with footer",
     open: false,
@@ -59,7 +59,7 @@ export const Footer: Story = {
   },
 };
 
-export const Icon: Story = {
+export const Icon: TStory = {
   args: {
     title: "Modal with header icon",
     open: false,

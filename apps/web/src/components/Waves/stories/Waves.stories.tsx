@@ -37,24 +37,24 @@ const meta = {
 } satisfies Meta<typeof Waves>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: TStory = {};
 
-export const LeftToRight: Story = {
+export const LeftToRight: TStory = {
   args: {
     direction: "left",
   },
 };
 
-export const TimeoutDrain: Story = {
+export const TimeoutDrain: TStory = {
   args: {
     timeout: true,
     style: { "--wave-timout-duration": "6s" } as CSSProperties,
   },
 };
 
-export const PausedDrain: Story = {
+export const PausedDrain: TStory = {
   args: {
     timeout: true,
     paused: true,
@@ -62,7 +62,7 @@ export const PausedDrain: Story = {
   },
 };
 
-export const CustomStroke: Story = {
+export const CustomStroke: TStory = {
   args: {
     style: {
       "--waves-stroke-width": "3px",

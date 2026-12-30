@@ -1,6 +1,14 @@
-import { createEmptyBoard, placeShip } from "@repo/game-logic";
-import { EGamePhase, TRoomState, TShip } from "@repo/types";
-import { vi } from "vitest";
+import { BattleShips, createEmptyBoard, placeShip } from "@repo/game-logic";
+import {
+  EGamePhase,
+  IClientToServerEvents,
+  IServerToClientEvents,
+  TRoomState,
+  TShip,
+} from "@repo/types";
+import { Server, Socket } from "socket.io";
+import { vi, type Mock } from "vitest";
+import { WarRoom } from "../../../services/WarRoom";
 
 /**
  * The handlers no longer read `handshake.auth.clientId` - identity comes from
@@ -11,7 +19,21 @@ import { vi } from "vitest";
  * `clientId` is kept as the parameter name so every existing call site
  * (`createSocket("owner")`) keeps working and means "this player".
  */
-export const createSocket = (clientId: string, socketId?: string) => {
+export type TSocketMock = Socket<
+  IClientToServerEvents,
+  IServerToClientEvents
+> & {
+  join: Mock;
+};
+
+export type TIoMock = Server<IClientToServerEvents, IServerToClientEvents> & {
+  _toSpy: Mock;
+};
+
+export const createSocket = (
+  clientId: string,
+  socketId?: string,
+): TSocketMock => {
   const now = Math.floor(Date.now() / 1000);
   const socket = {
     data: {
@@ -26,21 +48,28 @@ export const createSocket = (clientId: string, socketId?: string) => {
     join: vi.fn(),
     disconnect: vi.fn(),
     id: socketId ?? `${clientId}-socket`,
-  } as any;
+  } as unknown as TSocketMock;
 
   return socket;
 };
 
-export const createIo = () => {
+export const createIo = (): TIoMock => {
   const toSpy = vi.fn();
   const io = {
     emit: vi.fn(),
     to: vi.fn().mockImplementation(() => ({ emit: toSpy })),
     _toSpy: toSpy,
-  } as any;
+  } as unknown as TIoMock;
 
   return io;
 };
+
+/**
+ * Reads the private `currentGame` of a room in tests without falling back to
+ * `any`.
+ */
+export const currentGameOf = (room: WarRoom): BattleShips =>
+  (room as unknown as { currentGame: BattleShips }).currentGame;
 
 export const createGameRoom = (
   roomId: string,

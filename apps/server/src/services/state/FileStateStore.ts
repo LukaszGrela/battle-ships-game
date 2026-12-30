@@ -69,6 +69,7 @@ export class FileStateStore {
       sessions: state.sessions.length,
       gameStats: state.gameStats.length,
       bots: (state.bots ?? []).length,
+      events: (state.events ?? []).length,
     };
   }
 
@@ -156,9 +157,20 @@ export class FileStateStore {
       await rename(this.#filePath, quarantinedPath);
     } catch {
       // The file vanished or is unreadable; nothing to keep.
-      return { status: "corrupt", reason };
+      return {
+        status: "corrupt",
+        reason,
+        source: "file",
+        location: this.#filePath,
+      };
     }
 
-    return { status: "corrupt", reason, quarantinedPath };
+    return {
+      status: "corrupt",
+      reason,
+      source: "file",
+      location: this.#filePath,
+      quarantinedPath,
+    };
   }
 }

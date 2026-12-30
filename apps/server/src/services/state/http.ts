@@ -5,6 +5,7 @@ import {
   isStatePersistenceEnabled,
 } from "../../config/state";
 import type { IStateSaveResult } from "./types";
+import type { IMongoDeployment } from "./mongo/MongoStateStore";
 import type { TServerRestartReason } from "@repo/types";
 
 /** Undocumented admin route: only reachable with the shared token. */
@@ -18,6 +19,25 @@ export const STATE_SAVE_PATH = "/admin/state/save";
 export const STATE_RESTART_PATH = "/admin/state/restart";
 export const STATE_TOKEN_HEADER = "x-state-token";
 
+/**
+ * The state of the database, as seen by the health probe. `enabled` tells
+ * whether the server is configured to use MongoDB at all, `connected` whether
+ * it answers right now.
+ */
+export interface IMongoHealthStatus {
+  enabled: boolean;
+  connected: boolean;
+  latencyMs?: number;
+  database?: string;
+  error?: string;
+  /** The topology of the database: a replica set, a mongos or a standalone. */
+  topology?: IMongoDeployment["topology"];
+  /** The name of the replica set, when the database has one. */
+  replicaSet?: string;
+  /** Whether the database can run transactions. */
+  transactions?: boolean;
+}
+
 export interface IStateHttpContext {
   enabled: boolean;
   saveToken?: string;
@@ -26,8 +46,34 @@ export interface IStateHttpContext {
   save: () => Promise<IStateSaveResult>;
   /** Emits `server_restarting` and flushes it; used by the restart route. */
   announceRestart?: (reason: TServerRestartReason) => Promise<void>;
+  /** Status of the database; without it the probe reports "not configured". */
+  getMongoStatus?: () => Promise<IMongoHealthStatus>;
+  /**
+   * Readiness of the server: the restore has finished and the database
+   * answers. Without it the server counts as ready.
+   */
+  getReady?: () => Promise<{ ready: boolean; reason?: string }>;
+  /** The metrics of the server in the Prometheus text format. */
+  getMetrics?: () => string;
   now?: () => number;
 }
+
+/**
+ * The status of the database never breaks the probe: a failing getter means
+ * "configured, but not reachable".
+ */
+const readMongoStatus = async (
+  getMongoStatus?: () => Promise<IMongoHealthStatus>,
+): Promise<IMongoHealthStatus> => {
+  if (!getMongoStatus) return { enabled: false, connected: false };
+
+  try {
+    return await getMongoStatus();
+  } catch (error) {
+    console.error("[state] mongo status failed:", error);
+    return { enabled: true, connected: false, error: "mongo-unreachable" };
+  }
+};
 
 const TOKEN_HASH_ALGORITHM = "sha256";
 
@@ -102,13 +148,56 @@ export const createStateHttpHandler = (context: IStateHttpContext) => {
         return;
       }
 
-      sendJson(res, 200, {
-        status: "ok",
+      const mongo = await readMongoStatus(context.getMongoStatus);
+      const degraded = mongo.enabled && !mongo.connected;
+
+      sendJson(res, degraded ? 503 : 200, {
+        status: degraded ? "degraded" : "ok",
         uptime: Math.round(process.uptime()),
         timestamp: now(),
         clientsCount: context.getSocketCount(),
         version: await context.getVersion(),
+        mongo,
       });
+      return;
+    }
+
+    if (pathname === "/ready") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        notFound(res);
+        return;
+      }
+
+      const readiness = context.getReady
+        ? await context.getReady()
+        : { ready: true };
+
+      sendJson(res, readiness.ready ? 200 : 503, {
+        status: readiness.ready ? "ready" : "not-ready",
+        reason: readiness.reason ?? null,
+        timestamp: now(),
+      });
+      return;
+    }
+
+    if (pathname === "/metrics") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        notFound(res);
+        return;
+      }
+
+      if (!context.getMetrics) {
+        notFound(res);
+        return;
+      }
+
+      const payload = context.getMetrics();
+      res.writeHead(200, {
+        "content-type": "text/plain; version=0.0.4; charset=utf-8",
+        "content-length": Buffer.byteLength(payload),
+        "cache-control": "no-store",
+      });
+      res.end(req.method === "HEAD" ? undefined : payload);
       return;
     }
 

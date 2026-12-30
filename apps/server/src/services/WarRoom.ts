@@ -1,4 +1,5 @@
 import { AVAILABLE_SHIPS } from "@repo/game-logic";
+import GameEventServiceSingleton from "./game-event.service";
 import { BattleShips } from "@repo/game-logic/src/game/BattleShips";
 import {
   EGamePhase,
@@ -29,6 +30,12 @@ const EMPTY_TIMESTAMP: TGameTimeStamps = {
 };
 
 /**
+ * The cell status of a destroyed ship is the ship id plus this offset
+ * (`TCellStatusShipDestroyed` in `@repo/types`).
+ */
+const DESTROYED_SHIP_OFFSET = 1000;
+
+/**
  * Encapsulates active game identifier (room id and room name).
  * - Holds current's game state.
  * - Holds list of previous games states (rematch).
@@ -40,6 +47,10 @@ export class WarRoom implements ISerializable {
   private version = 1;
   private currentGame?: BattleShips;
   private battles: BattleShips[] = [];
+  private firstBloodRecorded = false;
+  private firstKillRecorded = false;
+  private firstBloodPlayerId?: string;
+  private firstKillPlayerId?: string;
 
   #rematchRequest?: TRematchRequest;
   #id: string;
@@ -110,7 +121,7 @@ export class WarRoom implements ISerializable {
     return this.currentGame?.getPhase();
   }
 
-  getTurn(): String | undefined {
+  getTurn(): string | undefined {
     return this.currentGame?.getTurn();
   }
 
@@ -251,6 +262,8 @@ export class WarRoom implements ISerializable {
         winnerId: string;
         loserId?: string;
         byForfeit: boolean;
+        firstBloodPlayerId: string | null;
+        firstKillPlayerId: string | null;
       }
     | undefined {
     if (this.getPhase() !== EGamePhase.Finished) return undefined;
@@ -258,22 +271,125 @@ export class WarRoom implements ISerializable {
     const summary = this.currentGame?.getFinishSummary();
     if (!summary) return undefined;
 
-    return { ...summary, battleIndex: this.battles.length };
+    return {
+      ...summary,
+      battleIndex: this.battles.length,
+      firstBloodPlayerId: this.firstBloodPlayerId ?? null,
+      firstKillPlayerId: this.firstKillPlayerId ?? null,
+    };
   }
 
   placeShips(
     playerId: string,
     ships: (TShip & { type: "pending"; id: TCellStatusShipId })[],
   ) {
-    return !!this.currentGame?.placeShips(playerId, ships);
+    const placed = !!this.currentGame?.placeShips(playerId, ships);
+    if (placed) {
+      this.#recordEvent("ships_placed", playerId);
+    }
+    return placed;
   }
 
   attack(attackingPlayerId: string, target: TCoordinate) {
-    return this.currentGame?.attack(attackingPlayerId, target);
+    const result = this.currentGame?.attack(attackingPlayerId, target);
+    // A negative result is a rejected shot (wrong turn, same cell, wrong
+    // phase) – it never reached the board, so it is not a move of the battle.
+    if (result !== undefined && result >= 0) {
+      const firstBlood = result !== 0 && !this.firstBloodRecorded;
+      if (firstBlood) {
+        this.firstBloodRecorded = true;
+        this.firstBloodPlayerId = attackingPlayerId;
+      }
+
+      this.#recordEvent("attack", attackingPlayerId, {
+        target,
+        result: result === 0 ? "miss" : "hit",
+        metadata: firstBlood ? { firstBlood: true } : {},
+      });
+
+      if (result > DESTROYED_SHIP_OFFSET) {
+        const shipId = result - DESTROYED_SHIP_OFFSET;
+        const firstKill = !this.firstKillRecorded;
+        if (firstKill) {
+          this.firstKillRecorded = true;
+          this.firstKillPlayerId = attackingPlayerId;
+        }
+        const opponentId = this.getPlayers().find(
+          (player) => player.id !== attackingPlayerId,
+        )?.id;
+        const ship = this.currentGame?.identifyShip(
+          opponentId ?? attackingPlayerId,
+          result as TCellStatus,
+        );
+        this.#recordEvent("ship_sunk", attackingPlayerId, {
+          target,
+          result: `ship-${shipId}`,
+          metadata: {
+            shipId,
+            ship,
+            ...(firstKill ? { firstKill: true } : {}),
+          },
+        });
+      }
+    }
+    return result;
   }
 
   forfeit(forfeitingPlayerId: string): boolean {
-    return !!this.currentGame?.forfeit(forfeitingPlayerId);
+    const forfeited = !!this.currentGame?.forfeit(forfeitingPlayerId);
+    if (forfeited) {
+      this.#recordEvent("forfeit", forfeitingPlayerId);
+    }
+    return forfeited;
+  }
+
+  /**
+   * Records the end-of-battle marker in the append-only game log.
+   *
+   * The marker closes the log of the battle, so a replay shows how the battle
+   * ended and not only the shots. The caller owns the idempotency – the
+   * statistics and the marker share the same key, so the marker is written
+   * once per battle.
+   */
+  recordBattleFinished(): boolean {
+    const summary = this.getFinishedBattleSummary();
+    if (!summary) return false;
+
+    this.#recordEvent("game_finished", summary.winnerId, {
+      result: summary.byForfeit ? "forfeit" : "win",
+      metadata: { byForfeit: summary.byForfeit },
+    });
+    return true;
+  }
+
+  #recordEvent(
+    type:
+      | "ships_placed"
+      | "attack"
+      | "ship_sunk"
+      | "game_finished"
+      | "forfeit"
+      | "rematch_requested"
+      | "rematch_accepted"
+      | "rematch_rejected",
+    playerId: string,
+    extra: {
+      target?: TCoordinate;
+      result?: string;
+      metadata?: Record<string, unknown>;
+    } = {},
+  ): void {
+    const opponentId = this.getPlayers().find(
+      (player) => player.id !== playerId,
+    )?.id;
+    GameEventServiceSingleton.getInstance().record({
+      gameId: this.#id,
+      battleIndex: this.battles.length,
+      type,
+      playerId,
+      ...(opponentId ? { opponentId } : {}),
+      ...extra,
+    });
   }
 
   identifyShip(playerId: string, cell: TCellStatus): TShip | undefined {
@@ -441,6 +557,10 @@ export class WarRoom implements ISerializable {
         this.battles.push(this.currentGame);
 
         this.currentGame = new BattleShips(10, AVAILABLE_SHIPS);
+        this.firstBloodRecorded = false;
+        this.firstKillRecorded = false;
+        this.firstBloodPlayerId = undefined;
+        this.firstKillPlayerId = undefined;
 
         this.addPlayer(winner);
         this.addPlayer(requestor);
@@ -476,6 +596,12 @@ export class WarRoom implements ISerializable {
   get battlesPlayed() {
     return this.battles.length;
   }
+  getFirstBloodPlayerId(): string | undefined {
+    return this.firstBloodPlayerId;
+  }
+  getFirstKillPlayerId(): string | undefined {
+    return this.firstKillPlayerId;
+  }
   get playersCount() {
     return this.currentGame?.getPlayersCount() ?? 0;
   }
@@ -506,6 +632,10 @@ export class WarRoom implements ISerializable {
       isPrivate?: boolean;
       invite?: IInviteSecret;
       inviteDeclinedAt?: string;
+      firstBloodRecorded?: boolean;
+      firstKillRecorded?: boolean;
+      firstBloodPlayerId?: string;
+      firstKillPlayerId?: string;
     };
     switch (parsed.version) {
       case 1:
@@ -517,6 +647,10 @@ export class WarRoom implements ISerializable {
         this.#isPrivate = parsed.isPrivate ?? false;
         this.#invite = parsed.invite;
         this.#inviteDeclinedAt = parsed.inviteDeclinedAt;
+        this.firstBloodRecorded = parsed.firstBloodRecorded ?? false;
+        this.firstKillRecorded = parsed.firstKillRecorded ?? false;
+        this.firstBloodPlayerId = parsed.firstBloodPlayerId;
+        this.firstKillPlayerId = parsed.firstKillPlayerId;
         break;
 
       default:
@@ -534,6 +668,10 @@ export class WarRoom implements ISerializable {
       isPrivate: this.#isPrivate,
       invite: this.#invite,
       inviteDeclinedAt: this.#inviteDeclinedAt,
+      firstBloodRecorded: this.firstBloodRecorded,
+      firstKillRecorded: this.firstKillRecorded,
+      firstBloodPlayerId: this.firstBloodPlayerId,
+      firstKillPlayerId: this.firstKillPlayerId,
     });
   }
   static deserialize(data: string): WarRoom {

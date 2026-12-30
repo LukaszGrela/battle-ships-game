@@ -29,9 +29,9 @@ const meta = {
 } satisfies Meta<typeof AttackModal>;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type TStory = StoryObj<typeof meta>;
 
-export const Default: Story = {
+export const Default: TStory = {
   args: {
     open: false,
     onClose: () => {},
@@ -48,7 +48,7 @@ export const Default: Story = {
   },
 };
 
-export const Miss: Story = {
+export const Miss: TStory = {
   args: {
     open: false,
     onClose: () => {},
@@ -65,7 +65,7 @@ export const Miss: Story = {
   },
 };
 
-export const Hit: Story = {
+export const Hit: TStory = {
   args: {
     open: false,
     onClose: () => {},
@@ -82,7 +82,7 @@ export const Hit: Story = {
   },
 };
 
-export const ShipDestroyed: Story = {
+export const ShipDestroyed: TStory = {
   args: {
     open: false,
     onClose: () => {},
@@ -100,7 +100,7 @@ export const ShipDestroyed: Story = {
   },
 };
 
-export const EnemyAttack: Story = {
+export const EnemyAttack: TStory = {
   args: {
     open: false,
     onClose: () => {},

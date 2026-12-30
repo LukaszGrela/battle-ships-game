@@ -1,6 +1,13 @@
 packages:
   - "apps/*"
   - "packages/*"
+overrides:
+  # Transitive deps pinned below their patched versions by their parents
+  "ws@<8.23.0": "^8.23.3"
+  "minimatch@10": "^11.0.8"
+  "glob@13": "^14.0.6"
 allowBuilds:
   esbuild: true
   msw: true
+minimumReleaseAgeExclude:
+  - ws@8.23.3

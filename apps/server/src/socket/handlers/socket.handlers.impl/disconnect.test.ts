@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EGamePhase, IPlayer } from "@repo/types";
+import {
+  EGamePhase,
+  IClientToServerEvents,
+  IPlayer,
+  IServerToClientEvents,
+} from "@repo/types";
+import { Server } from "socket.io";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
 import { factoryDisconnectHandler } from "./disconnect";
-import { createIo, createSocket } from "./__tests/utils";
+import { createIo, createSocket, currentGameOf } from "./__tests/utils";
 
 const activeGames = ActiveGameRegistrySingleton.getInstance();
 const sessionService = ClientSessionServiceSingleton.getInstance();
@@ -39,7 +45,7 @@ const createPlacementRoom = (id: string) => {
 
 const createPlayingRoom = (id: string) => {
   const room = createPlacementRoom(id);
-  const game = (room as any).currentGame;
+  const game = currentGameOf(room);
   game.phase = EGamePhase.Playing;
   game.updatePlayer({ id: "owner", active: true, ready: true });
   game.updatePlayer({ id: "opponent", active: true, ready: true });
@@ -208,7 +214,7 @@ describe("disconnect handler", () => {
     const io = {
       emit: vi.fn(),
       to: toSpy.mockReturnValue(socketEmitter),
-    } as any;
+    } as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
 
     const socket = createSocket("owner", "owner-socket");
     const handler = factoryDisconnectHandler(io, socket);

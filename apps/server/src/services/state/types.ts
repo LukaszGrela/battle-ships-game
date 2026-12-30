@@ -1,6 +1,7 @@
 import type { IClientSession } from "@repo/types";
 import type { IBotPlayerSnapshot } from "../../bots/BotPlayer";
 import type { IFinishedGameRecord } from "../game-stats.service";
+import type { TGameEventSnapshot } from "../game-event.service";
 
 /** One room, already serialized by `WarRoom.serialize()`. */
 export interface IRoomSnapshot {
@@ -30,6 +31,7 @@ export interface IStateSnapshot {
    * room whose bot cannot be resumed is closed by the restore flow.
    */
   bots?: IBotStateRecord[];
+  events?: TGameEventSnapshot[];
 }
 
 /** On-disk wrapper: metadata + checksum + payload. */
@@ -43,7 +45,15 @@ export interface IStateEnvelope {
 export type TStateLoadResult =
   | { status: "missing" }
   | { status: "ok"; savedAt: string; state: IStateSnapshot }
-  | { status: "corrupt"; reason: string; quarantinedPath?: string };
+  | {
+      status: "corrupt";
+      reason: string;
+      source?: "file" | "mongo";
+      location?: string;
+      documentId?: string;
+      validationPath?: string;
+      quarantinedPath?: string;
+    };
 
 export interface IStateSaveResult {
   savedAt: string;
@@ -52,6 +62,7 @@ export interface IStateSaveResult {
   sessions: number;
   gameStats: number;
   bots: number;
+  events: number;
 }
 
 export interface IRestoredRoomInfo {

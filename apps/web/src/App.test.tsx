@@ -102,7 +102,9 @@ describe("App invite deep link", () => {
 
     render(<App />);
 
-    expect(screen.getByText("invite screen deep-link-token")).toBeInTheDocument();
+    expect(
+      screen.getByText("invite screen deep-link-token"),
+    ).toBeInTheDocument();
     expect(window.sessionStorage.getItem(TOKEN_KEY)).toBe("deep-link-token");
 
     fireEvent.click(screen.getByRole("button", { name: "back" }));
@@ -116,7 +118,9 @@ describe("App invite deep link", () => {
       screen.getByRole("button", { name: "open pending invitation" }),
     );
 
-    expect(screen.getByText("invite screen deep-link-token")).toBeInTheDocument();
+    expect(
+      screen.getByText("invite screen deep-link-token"),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "decline" }));
 

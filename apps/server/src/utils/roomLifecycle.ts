@@ -8,9 +8,10 @@ import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import { warRoomNames } from "../services/WarRoomName.service";
 import { BotRunnerService } from "../bots";
 import { storeGameId } from "./storeGameId";
-import { emitStats } from "./emitStats";
+import { emitStatsAfterGameEventFlush } from "./emitStats";
 import { recordFinishedGame } from "./recordFinishedGame";
 import { cancelRematchTimeout } from "./rematchTimeout";
+import GameEventServiceSingleton from "../services/game-event.service";
 
 /** A finished room is kept alive for a possible rematch, but not forever. */
 export const FINISHED_ROOM_TTL_MS = 5 * 60 * 1000;
@@ -64,8 +65,13 @@ export const closeGameRoom = (
     storeGameId(playerId, undefined);
   }
 
+  // The replay of the finished battle has to stay readable after the room is
+  // gone, so the log is only marked as closed. The housekeeping drops it after
+  // the grace period (`CLOSED_GAME_EVENT_GRACE_MINUTES`).
+  GameEventServiceSingleton.getInstance().closeGame(roomId);
+
   io.emit("open_games", registry.getOpenGames());
-  emitStats(io);
+  void emitStatsAfterGameEventFlush(io);
 
   console.log(
     "[roomLifecycle] closed room",

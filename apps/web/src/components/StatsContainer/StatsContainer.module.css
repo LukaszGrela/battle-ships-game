@@ -15,6 +15,7 @@
 }
 .StatsContainer_container {
   gap: 0.75rem;
+  justify-content: space-between;
 }
 
 .statsContainer {
@@ -30,7 +31,6 @@
 
 .StatsContainer_user {
   composes: statsContainer;
-  display: none;
 }
 
 .StatsContainer_server {

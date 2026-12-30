@@ -3,11 +3,13 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  
   "exports": {
     "./base": "./base.js",
     "./react-internal": "./react-internal.js",
     "./node": "./node.js"
+  },
+  "devDependencies": {
+    "eslint": "^10.9.1"
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
@@ -16,6 +18,6 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-turbo": "^2.10.11",
     "globals": "^17.11.0",
-    "typescript-eslint": "^8.0.0"
+    "typescript-eslint": "^8.68.0"
   }
 }

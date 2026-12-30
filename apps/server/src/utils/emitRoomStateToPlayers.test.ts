@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IPlayer } from "@repo/types";
+import {
+  IClientToServerEvents,
+  IPlayer,
+  IServerToClientEvents,
+} from "@repo/types";
+import { Server } from "socket.io";
 import ActiveGameRegistrySingleton from "../services/active-game-registry";
 import ClientSessionServiceSingleton from "../services/client-session.service";
 import { WarRoom } from "../services/WarRoom";
@@ -39,7 +44,7 @@ describe("emitRoomStateToPlayers", () => {
     const emit = vi.fn();
     const io = {
       to: vi.fn().mockReturnValue({ emit }),
-    } as any;
+    } as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
 
     sessionService.createSession("owner", 1, "owner-socket");
     sessionService.createSession("opponent", 2, "opponent-socket");
@@ -58,7 +63,7 @@ describe("emitRoomStateToPlayers", () => {
     const room = createRoom();
     const io = {
       to: vi.fn().mockReturnValue({ emit: vi.fn() }),
-    } as any;
+    } as unknown as Server<IClientToServerEvents, IServerToClientEvents>;
 
     sessionService.createSession("owner", 1, "owner-socket");
     sessionService.deleteSession("opponent");
