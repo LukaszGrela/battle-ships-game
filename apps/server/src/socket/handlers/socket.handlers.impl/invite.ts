@@ -14,6 +14,7 @@ import { Server, Socket } from "socket.io";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
+import { warRoomNames } from "../../../services/WarRoomName.service";
 import { getSession } from "../../../security/auth";
 import { emitRoomStateToPlayers } from "../../../utils/emitRoomStateToPlayers";
 import { emitStats } from "../../../utils/emitStats";
@@ -61,6 +62,13 @@ export const factoryCreateInviteGameHandler =
     }
 
     const registry = ActiveGameRegistrySingleton.getInstance();
+    if (!warRoomNames.claimRoom(roomName)) {
+      const message = "This war room name is already taken.";
+      socket.emit("error", message);
+      callback({ ok: false, message });
+      return;
+    }
+
     const roomId = nanoid();
     const room = new WarRoom(roomId, roomName, {
       id: clientId,

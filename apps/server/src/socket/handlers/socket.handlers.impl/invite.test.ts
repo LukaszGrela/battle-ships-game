@@ -12,6 +12,7 @@ import {
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
+import { warRoomNames } from "../../../services/WarRoomName.service";
 import {
   factoryCreateInviteGameHandler,
   factoryCreateInviteHandler,
@@ -53,6 +54,9 @@ const giveSessionTheRoom = (id: string, roomId: string) => {
 
 const cleanup = () => {
   activeGames.listRooms().forEach(({ id }) => activeGames.deleteRoom(id));
+  warRoomNames
+    .listClaimed()
+    .forEach((name) => warRoomNames.releaseRoom(name));
   testPlayerIds.forEach((id) => sessions.deleteSession(id));
 };
 
@@ -89,6 +93,37 @@ describe("invite handlers", () => {
       "open_games",
       expect.not.arrayContaining([expect.objectContaining({ id: roomId })]),
     );
+  });
+
+  it("rejects creating a private room with an already claimed name", () => {
+    sessions.createSession("owner", 1, "owner-socket");
+    sessions.createSession("opponent", 2, "opponent-socket");
+    const io = createIo();
+    const ownerHandler = factoryCreateInviteGameHandler(
+      io,
+      createSocket("owner", "owner-socket"),
+    );
+    const opponentHandler = factoryCreateInviteGameHandler(
+      io,
+      createSocket("opponent", "opponent-socket"),
+    );
+    const ownerResults: TInviteGameResult[] = [];
+    const opponentResults: TInviteGameResult[] = [];
+
+    ownerHandler({ name: "Hidden Cove" }, (result) =>
+      ownerResults.push(result),
+    );
+    opponentHandler({ name: "Hidden Cove" }, (result) =>
+      opponentResults.push(result),
+    );
+
+    expect(ownerResults[0]).toMatchObject({ ok: true });
+    expect(opponentResults[0]).toMatchObject({
+      ok: false,
+      message: "This war room name is already taken.",
+    });
+    expect(activeGames.listRooms()).toHaveLength(1);
+    expect(warRoomNames.isFreeToClaim("Hidden Cove")).toBe(false);
   });
 
   it("rejects invite creation for a non-owner", () => {

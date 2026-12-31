@@ -11,6 +11,7 @@ import { getSession } from "../../../security/auth";
 import { nanoid } from "nanoid";
 import { playerHasAnotherActiveGame } from "../../../utils/playerHasAnotherActiveGame";
 import { WarRoom } from "../../../services/WarRoom";
+import { warRoomNames } from "../../../services/WarRoomName.service";
 import { storeGameId } from "../../../utils/storeGameId";
 import { BotRunnerService, normalizeBotDifficulty } from "../../../bots";
 import { emitStats } from "../../../utils/emitStats";
@@ -59,6 +60,13 @@ export const factoryCreateGameWithBotHandler = (
     };
 
     if (!playerHasAnotherActiveGame(clientId)) {
+      if (!warRoomNames.claimRoom(roomId.name)) {
+        const message = "This war room name is already taken.";
+        socket.emit("error", message);
+        callback({ ok: false, message });
+        return;
+      }
+
       let warRoom = new WarRoom(roomId.id, roomId.name, firstPlayer);
       activeGameRegistry.addRoom(roomId.id, warRoom);
 

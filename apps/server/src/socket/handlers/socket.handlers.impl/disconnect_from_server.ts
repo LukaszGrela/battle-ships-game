@@ -6,7 +6,6 @@ import {
 import { Socket, Server } from "socket.io";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
-import { warRoomNames } from "../../../services/WarRoomName.service";
 import { emitRoomStateToPlayers } from "../../../utils/emitRoomStateToPlayers";
 import { getSession } from "../../../security/auth";
 
@@ -39,7 +38,9 @@ export const factoryGetDisconnectFromServerHandler = (
             warRoom.forfeit(clientId)
           ) {
             // forfeit the game
-            warRoomNames.releaseRoom(warRoom.name);
+            // The room still exists in `Finished` until its TTL teardown, so
+            // `closeGameRoom` releases the name. Releasing it here would let
+            // another room claim the same name while this one is alive.
             emitRoomStateToPlayers(io, clientId, warRoom.id);
           }
         }

@@ -3,6 +3,7 @@ import { EGamePhase, IPlayer } from "@repo/types";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import ClientSessionServiceSingleton from "../../../services/client-session.service";
 import { WarRoom } from "../../../services/WarRoom";
+import { warRoomNames } from "../../../services/WarRoomName.service";
 import { factoryJoinGameHandler } from "./join_game";
 import { createIo, createSocket } from "./__tests/utils";
 
@@ -29,6 +30,9 @@ const createWaitingRoom = (id: string, ownerId = "owner") => {
 
 const cleanup = () => {
   activeGames.listRooms().forEach(({ id }) => activeGames.deleteRoom(id));
+  warRoomNames
+    .listClaimed()
+    .forEach((name) => warRoomNames.releaseRoom(name));
   testPlayerIds.forEach((id) => sessions.deleteSession(id));
 };
 
@@ -170,6 +174,32 @@ describe("join_game handler", () => {
     expect(socket.join).not.toHaveBeenCalled();
     expect(roomToJoin.playersCount).toBe(1);
     expect(roomToJoin.getPhase()).toBe(EGamePhase.Waiting);
+  });
+
+  it("rejects creating a second room with an already claimed name", () => {
+    sessions.createSession("owner", 1, "owner-socket");
+    sessions.createSession("opponent", 2, "opponent-socket");
+    const io = createIo();
+    const ownerSocket = createSocket("owner", "owner-socket");
+    const opponentSocket = createSocket("opponent", "opponent-socket");
+    const ownerHandler = factoryJoinGameHandler(io, ownerSocket);
+    const opponentHandler = factoryJoinGameHandler(io, opponentSocket);
+
+    ownerHandler("Shared Cove");
+    opponentHandler("Shared Cove");
+
+    expect(ownerSocket.emit).not.toHaveBeenCalledWith(
+      "error",
+      expect.anything(),
+    );
+    expect(opponentSocket.emit).toHaveBeenCalledWith(
+      "error",
+      "This war room name is already taken.",
+    );
+    expect(opponentSocket.join).not.toHaveBeenCalled();
+    expect(activeGames.listRooms()).toHaveLength(1);
+    expect(activeGames.listRooms()[0]?.name).toBe("Shared Cove");
+    expect(warRoomNames.isFreeToClaim("Shared Cove")).toBe(false);
   });
 
   it("rejects a join when the room is already full", () => {

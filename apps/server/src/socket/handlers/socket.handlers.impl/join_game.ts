@@ -9,6 +9,7 @@ import ClientSessionServiceSingleton from "../../../services/client-session.serv
 import { emitStats } from "../../../utils/emitStats";
 import { emitRoomStateToPlayers } from "../../../utils/emitRoomStateToPlayers";
 import { WarRoom } from "../../../services/WarRoom";
+import { warRoomNames } from "../../../services/WarRoomName.service";
 import ActiveGameRegistrySingleton from "../../../services/active-game-registry";
 import { playerHasAnotherActiveGame } from "../../../utils/playerHasAnotherActiveGame";
 import { storeGameId } from "../../../utils/storeGameId";
@@ -51,6 +52,11 @@ export const factoryJoinGameHandler = (
       };
 
       if (!playerHasAnotherActiveGame(clientId)) {
+        if (!warRoomNames.claimRoom(roomId.name)) {
+          socket.emit("error", "This war room name is already taken.");
+          return;
+        }
+
         warRoom = new WarRoom(roomId.id, roomId.name, firstPlayer);
         activeGameRegistry.addRoom(roomId.id, warRoom);
 
