@@ -95,11 +95,16 @@ const BattleEntry: FC<{
           <li key={player.id} className={styles.player}>
             <span className={styles.playerDetails}>
               <span className={styles.playerName}>{player.name}</span>
-              {entry.firstBloodPlayerId === player.id && (
-                <span className={styles.milestoneBadge}>First blood</span>
-              )}
-              {entry.firstKillPlayerId === player.id && (
-                <span className={styles.milestoneBadge}>First kill</span>
+              {(entry.firstBloodPlayerId === player.id ||
+                entry.firstKillPlayerId === player.id) && (
+                <span className={styles.playerMilestones}>
+                  {entry.firstBloodPlayerId === player.id && (
+                    <span className={styles.milestoneBadge}>First blood</span>
+                  )}
+                  {entry.firstKillPlayerId === player.id && (
+                    <span className={styles.milestoneBadge}>First kill</span>
+                  )}
+                </span>
               )}
             </span>
             <span className={styles.result}>

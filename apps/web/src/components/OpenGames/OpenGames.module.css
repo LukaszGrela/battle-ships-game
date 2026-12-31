@@ -1,3 +1,8 @@
+.OpenGames {
+  @media screen and (max-width: 500px) {
+    --decorated-container-padding: 2.5rem 1rem 1.5rem 1rem;
+  }
+}
 .list {
   display: flex;
   flex-direction: column;
@@ -10,8 +15,11 @@
   color: var(--pirates-palette-14);
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 1fr);
   align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 1fr);
+  @media screen and (max-width: 500px) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(44px, 1fr);
+  }
 
   gap: 0.5rem;
 
@@ -40,6 +48,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  @media screen and (max-width: 500px) {
+    white-space: unset;
+  }
 }
 
 .listItem_date {

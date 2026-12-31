@@ -2,7 +2,7 @@
   --decorated-container-decoration-url: null;
   --decorated-container-padding: 2.5rem 1.5rem 0.75rem 1.5rem;
   @media screen and (max-width: 500px) {
-    --decorated-container-padding: 2.5rem 1.5rem 0.75rem 1.5rem;
+    --decorated-container-padding: 2.5rem 1rem 0.75rem 1rem;
   }
 }
 
