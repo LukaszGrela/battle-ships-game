@@ -151,7 +151,13 @@
   gap: 0.5rem;
   font-size: var(--font-size-small);
   color: var(--pirates-palette-10);
+
+  &:nth-child(even) {
+    background: var(--pirates-palette-39);
+  }
 }
+
+
 .noRecords {
   display: grid;
   grid-template-columns: auto;
